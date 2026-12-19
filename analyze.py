@@ -16,6 +16,7 @@ Data source: yt-dlp (public pages). No login, no API key.
 from __future__ import annotations
 
 import argparse
+import logging
 import html
 import math
 import re
@@ -23,8 +24,14 @@ import statistics
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # pragma: no cover
+    ZoneInfo = None
 from pathlib import Path
+
+log = logging.getLogger(__name__)
 
 try:
     import yt_dlp
@@ -36,8 +43,25 @@ except ImportError:  # pragma: no cover
 # Chhote helpers
 # --------------------------------------------------------------------------- #
 
+def _indian_group(int_part: str) -> str:
+    """1234567 -> 12,34,567 (Indian digit grouping)."""
+    sign = ""
+    if int_part.startswith("-"):
+        sign, int_part = "-", int_part[1:]
+    if len(int_part) <= 3:
+        return sign + int_part
+    head, tail = int_part[:-3], int_part[-3:]
+    parts = []
+    while len(head) > 2:
+        parts.insert(0, head[-2:])
+        head = head[:-2]
+    if head:
+        parts.insert(0, head)
+    return sign + ",".join(parts + [tail])
+
+
 def fmt(n) -> str:
-    """1234567 -> 12,34,567 (Indian style) ; None -> '—'"""
+    """12345 -> 12,345 ; 123456 -> 1.23 lakh ; None -> '—'"""
     if n is None:
         return "—"
     try:
@@ -51,8 +75,9 @@ def fmt(n) -> str:
     if abs(n) >= 100_000:
         return f"{n / 100_000:.2f} lakh"
     if n == int(n):
-        return f"{int(n):,}"
-    return f"{n:,.1f}"
+        return _indian_group(str(int(n)))
+    whole, _, frac = f"{n:.1f}".partition(".")
+    return f"{_indian_group(whole)}.{frac}"
 
 
 def safe_mean(xs):
@@ -67,6 +92,50 @@ def safe_median(xs):
 
 def clamp(x, lo=0.0, hi=100.0):
     return max(lo, min(hi, x))
+
+
+def parse_tz(name: str | None):
+    """Timezone name/offset -> tzinfo. Default Asia/Kolkata (IST, UTC+5:30).
+
+    Accepts IANA names (Asia/Kolkata, UTC, America/New_York) or fixed
+    offsets like +05:30 / -04:00. Unknown names fall back to IST.
+    """
+    name = (name or "Asia/Kolkata").strip()
+    m = re.fullmatch(r"([+-])(\d{1,2})(?::?(\d{2}))?", name)
+    if m:
+        sign = 1 if m.group(1) == "+" else -1
+        return timezone(sign * timedelta(hours=int(m.group(2)),
+                                         minutes=int(m.group(3) or 0)), name)
+    if ZoneInfo is not None:
+        try:
+            return ZoneInfo(name)
+        except Exception:
+            log.warning("Unknown timezone %r, using Asia/Kolkata", name)
+    if name.upper() in ("UTC", "GMT", "Z"):
+        return timezone.utc
+    return timezone(timedelta(hours=5, minutes=30), "Asia/Kolkata")
+
+
+def consistency_score(max_gap_days: float, cv: float = 0.0) -> float:
+    """Smooth consistency score: no cliffs.
+
+    Piecewise-linear through anchors (gap days -> score):
+    0->98, 2->95, 7->80, 14->62, 30->42, 90->25, 180->10, then flat 10.
+    A 1-day change in the longest gap moves the score by at most ~3
+    points. Minus a gradual variation penalty: min(cv*8, 15).
+    """
+    anchors = [(0, 98), (2, 95), (7, 80), (14, 62), (30, 42), (90, 25),
+               (180, 10)]
+    g = max(float(max_gap_days), 0.0)
+    if g >= anchors[-1][0]:
+        base = float(anchors[-1][1])
+    else:
+        base = float(anchors[-1][1])
+        for (x0, y0), (x1, y1) in zip(anchors, anchors[1:]):
+            if x0 <= g <= x1:
+                base = y0 + (y1 - y0) * (g - x0) / (x1 - x0)
+                break
+    return clamp(base - min(max(cv, 0.0) * 8, 15))
 
 
 def normalize_channel_url(raw: str) -> str:
@@ -100,17 +169,24 @@ def _ydl(flat: bool) -> "yt_dlp.YoutubeDL":
     return yt_dlp.YoutubeDL(opts)
 
 
-def fetch_tab(channel_url: str, tab: str, limit: int) -> list[dict]:
-    """Channel ke ek tab (/videos ya /shorts) ki flat list."""
-    url = f"{channel_url}/{tab}"
+def fetch_tab_result(channel_url: str, tab: str,
+                     limit: int) -> tuple[list[dict], str | None]:
+    """Ek tab ki flat list + error reason (None agar sab theek).
+
+    Errors are logged and returned, never silently swallowed, so the
+    caller can tell the user *why* a tab came back empty.
+    """
+    url = f"{channel_url}/{tab}" if tab else channel_url
     try:
         with _ydl(flat=True) as ydl:
             ydl.params["playlistend"] = limit
             info = ydl.extract_info(url, download=False)
-    except Exception:
-        return []
+    except Exception as exc:
+        log.warning("fetch_tab %s failed: %s", url, exc)
+        return [], f"{tab or 'channel'} tab: {exc}"
     if not info:
-        return []
+        log.warning("fetch_tab %s returned no info", url)
+        return [], f"{tab or 'channel'} tab: no data returned"
     entries = []
     for e in info.get("entries") or []:
         if not e or not e.get("id"):
@@ -121,11 +197,19 @@ def fetch_tab(channel_url: str, tab: str, limit: int) -> list[dict]:
                 "title": e.get("title") or "",
                 "view_count": e.get("view_count"),
                 "duration": e.get("duration"),
-                "is_short_tab": tab == "shorts",
+                # Tab membership is the truth for Shorts detection;
+                # None = unknown (fallback listing), duration decides then.
+                "is_short_tab": (True if tab == "shorts"
+                                 else False if tab == "videos" else None),
                 "timestamp": e.get("timestamp"),
                 "like_count": e.get("like_count"),
             }
         )
+    return entries, None
+
+
+def fetch_tab(channel_url: str, tab: str, limit: int) -> list[dict]:
+    entries, _err = fetch_tab_result(channel_url, tab, limit)
     return entries
 
 
@@ -136,8 +220,9 @@ def enrich_one(video_id: str) -> dict:
             info = ydl.extract_info(
                 f"https://www.youtube.com/watch?v={video_id}", download=False
             )
-    except Exception:
-        return {}
+    except Exception as exc:
+        log.warning("enrich %s failed: %s", video_id, exc)
+        return {"_error": str(exc)}
     if not info:
         return {}
     return {
@@ -153,54 +238,64 @@ def enrich_one(video_id: str) -> dict:
 
 
 def fetch_channel(channel_url: str, limit: int, enrich: bool = True) -> dict:
-    # Pehle dono tab ki flat list (tez hai)
-    long_videos = fetch_tab(channel_url, "videos", limit)
-    shorts = fetch_tab(channel_url, "shorts", limit)
+    # Pehle dono tab ki flat list (tez hai). Errors jama karo, chhupao mat.
+    fetch_errors: list[str] = []
+    long_videos, err = fetch_tab_result(channel_url, "videos", limit)
+    if err:
+        fetch_errors.append(err)
+    shorts, err = fetch_tab_result(channel_url, "shorts", limit)
+    if err:
+        fetch_errors.append(err)
 
     # Agar dono khaali hain to seedha channel page try karo
     if not long_videos and not shorts:
-        long_videos = fetch_tab(channel_url, "", limit) if False else []
-        try:
-            with _ydl(flat=True) as ydl:
-                ydl.params["playlistend"] = limit
-                info = ydl.extract_info(channel_url, download=False)
-            for e in (info or {}).get("entries") or []:
-                # entries tab-playlists bhi ho sakti hain; sirf video id wale lo
-                if e and e.get("id") and len(str(e["id"])) == 11:
-                    long_videos.append(
-                        {
-                            "id": e["id"],
-                            "title": e.get("title") or "",
-                            "view_count": e.get("view_count"),
-                            "duration": e.get("duration"),
-                            "is_short_tab": False,
-                            "timestamp": None,
-                            "like_count": None,
-                        }
-                    )
-        except Exception:
-            pass
+        fallback, err = fetch_tab_result(channel_url, "", limit)
+        if err:
+            fetch_errors.append(err)
+        # entries tab-playlists bhi ho sakti hain; sirf video id wale lo
+        long_videos = [v for v in fallback if len(str(v["id"])) == 11]
 
     # Merge + dedupe (Shorts tab wali pehchan jeetegi)
     by_id: dict[str, dict] = {}
     for v in long_videos + shorts:
         if v["id"] in by_id:
-            by_id[v["id"]]["is_short_tab"] = by_id[v["id"]]["is_short_tab"] or v["is_short_tab"]
+            old = by_id[v["id"]]["is_short_tab"]
+            by_id[v["id"]]["is_short_tab"] = True if (old or v["is_short_tab"]) else old
+            # flat tab data reuse: jo field khaali hai woh dusre tab se bharo
+            for k, val in v.items():
+                if by_id[v["id"]].get(k) is None and val is not None:
+                    by_id[v["id"]][k] = val
         else:
             by_id[v["id"]] = dict(v)
     videos = list(by_id.values())
 
     channel_name = None
     subscribers = None
+    enrich_errors: list[str] = []
 
     if enrich and videos:
-        # Dono tab ke video ki detail parallel me lao (timestamp/likes/subs
-        # ke liye), phir timestamp se taaza `limit` chune jayenge
-        targets = videos[: max(limit * 2, limit)]
+        # Kam requests: enrich sirf `limit` video tak (pehle 2x tha).
+        # Dono tab se baari-baari lo taaki Shorts aur lambe dono aayein.
+        cap = max(1, limit)
+        ordered, seen = [], set()
+        pools = [[v for v in videos if v.get("is_short_tab") is not True],
+                 [v for v in videos if v.get("is_short_tab") is True]]
+        while len(ordered) < min(cap, len(videos)) and any(pools):
+            for pool in pools:
+                while pool and pool[0]["id"] in seen:
+                    pool.pop(0)
+                if pool and len(ordered) < cap:
+                    v = pool.pop(0)
+                    seen.add(v["id"])
+                    ordered.append(v)
+        targets = ordered
         with ThreadPoolExecutor(max_workers=8) as pool:
             details = list(pool.map(lambda v: enrich_one(v["id"]), targets))
         for v, d in zip(targets, details):
             if not d:
+                continue
+            if d.get("_error"):
+                enrich_errors.append(d["_error"])
                 continue
             for key in ("timestamp", "like_count", "view_count", "duration"):
                 if d.get(key) is not None:
@@ -210,12 +305,19 @@ def fetch_channel(channel_url: str, limit: int, enrich: bool = True) -> dict:
                 channel_name = d["channel"]
             if d.get("channel_follower_count") is not None:
                 subscribers = d["channel_follower_count"]
+        if enrich_errors:
+            log.warning("%d/%d enrich calls failed, first: %s",
+                        len(enrich_errors), len(targets), enrich_errors[0])
 
-    # Short pehchan: Shorts tab me hai, ya duration <= 60 sec
+    # Short pehchan: /shorts tab membership hi sach hai. Duration sirf tab
+    # dekho jab tab pata na ho (fallback listing) — 60s se chhota lambe-tab
+    # wala video Short nahi ban jayega.
     for v in videos:
-        v["is_short"] = bool(v.get("is_short_tab")) or (
-            v.get("duration") is not None and v["duration"] <= 60
-        )
+        if v.get("is_short_tab") is not None:
+            v["is_short"] = bool(v["is_short_tab"])
+        else:
+            v["is_short"] = bool(v.get("duration") is not None
+                                 and v["duration"] <= 60)
         v.setdefault("tags", [])
 
     # Timestamp ke hisaab se naye pehle; jinke paas timestamp nahi, wo peeche
@@ -228,6 +330,9 @@ def fetch_channel(channel_url: str, limit: int, enrich: bool = True) -> dict:
         "videos": videos[:limit] if limit else videos,
         "total_long_found": len(long_videos),
         "total_shorts_found": len(shorts),
+        "fetch_errors": fetch_errors,
+        "enrich_error_count": len(enrich_errors),
+        "enrich_error_sample": enrich_errors[0] if enrich_errors else None,
     }
 
 
@@ -244,9 +349,11 @@ STOPWORDS = {
 }
 
 
-def analyze(data: dict) -> dict:
+def analyze(data: dict, tz: str | None = None) -> dict:
     videos = data["videos"]
     subs = data.get("subscribers")
+    tzinfo = parse_tz(tz)
+    tz_name = tz or "Asia/Kolkata"
     now = datetime.now(timezone.utc).timestamp()
 
     views = [v["view_count"] for v in videos if v.get("view_count") is not None]
@@ -274,28 +381,49 @@ def analyze(data: dict) -> dict:
     if stamps:
         last_upload_days = (now - stamps[-1]) / 86400
 
-    # Best day / time (UTC se local-ish andaz; sirf pattern ke liye)
+    # Best day / time — chune hue timezone me (default IST), UTC me nahi.
+    # Daava sirf tab jab us din >=4 video hon; warna "data abhi kam hai".
     day_counter: Counter = Counter()
     hour_counter: Counter = Counter()
-    day_views: dict[int, list] = {}
+    day_vpd: dict[int, list] = {}
     for v in videos:
         if v.get("timestamp"):
-            dt = datetime.fromtimestamp(v["timestamp"], tz=timezone.utc)
+            dt = datetime.fromtimestamp(v["timestamp"], tz=tzinfo)
             day_counter[dt.weekday()] += 1
             hour_counter[dt.hour] += 1
             if v.get("view_count") is not None:
-                day_views.setdefault(dt.weekday(), []).append(v["view_count"])
+                age = max((now - v["timestamp"]) / 86400, 0.5)
+                day_vpd.setdefault(dt.weekday(), []).append(
+                    v["view_count"] / age)
     best_day = None
-    if day_views:
-        best_day = max(day_views, key=lambda d: safe_mean(day_views[d]) or 0)
+    best_day_videos = 0
+    best_day_note = None
+    candidates = {d: safe_median(xs) for d, xs in day_vpd.items()
+                  if len(xs) >= 4}
+    if candidates:
+        best_day = max(candidates, key=lambda d: candidates[d] or 0)
+        best_day_videos = len(day_vpd[best_day])
+    elif day_vpd:
+        best_day_note = ("data abhi kam hai — kisi din 4 video nahi hue, "
+                         "isliye best day ka daava nahi kiya gaya")
 
-    # Growth: taaza 10 vs usse pehle ke 10 (timestamp order me)
+    # Growth: taaza 10 vs usse pehle ke 10 — MEDIAN se (ek viral video
+    # poora hisaab nahi bigaadta), aur views/day se (umar ka hisaab).
     dated = [v for v in videos if v.get("timestamp") and v.get("view_count") is not None]
     recent10 = [v["view_count"] for v in dated[:10]]
     prev10 = [v["view_count"] for v in dated[10:20]]
     growth_pct = None
-    if recent10 and prev10 and safe_mean(prev10):
-        growth_pct = (safe_mean(recent10) - safe_mean(prev10)) / safe_mean(prev10) * 100
+    if recent10 and prev10 and safe_median(prev10):
+        growth_pct = ((safe_median(recent10) - safe_median(prev10))
+                      / safe_median(prev10) * 100)
+    def _vpd(vs):
+        return [v["view_count"] / max((now - v["timestamp"]) / 86400, 0.5)
+                for v in vs]
+    recent_vpd, prev_vpd = _vpd(dated[:10]), _vpd(dated[10:20])
+    growth_vpd_pct = None
+    if recent_vpd and prev_vpd and safe_median(prev_vpd):
+        growth_vpd_pct = ((safe_median(recent_vpd) - safe_median(prev_vpd))
+                          / safe_median(prev_vpd) * 100)
 
     # Title analysis
     titles = [v["title"] for v in videos if v["title"]]
@@ -317,6 +445,12 @@ def analyze(data: dict) -> dict:
                 word_counter[w] += 1
     repeated_words = [(w, c) for w, c in word_counter.most_common(10) if c >= 3]
 
+    numbered_views = [v["view_count"] for v in videos
+                      if v.get("view_count") is not None
+                      and re.search(r"\d", v.get("title") or "")]
+    unnumbered_views = [v["view_count"] for v in videos
+                        if v.get("view_count") is not None
+                        and not re.search(r"\d", v.get("title") or "")]
     top_video = max(videos, key=lambda v: v.get("view_count") or -1, default=None)
     bottom_video = min(
         [v for v in videos if v.get("view_count") is not None],
@@ -324,9 +458,12 @@ def analyze(data: dict) -> dict:
     )
 
     # ---- Scores (0-100) -------------------------------------------------- #
-    # Activity: kitna taaza + kitni baar upload
-    activity = 50.0
+    # Missing data -> component None ("—"), default 50 NAHI. Overall sirf
+    # uplabdh components ke weights ko renormalize karke banta hai.
+    # Activity: kitna taaza + kitni baar upload (timestamp chahiye)
+    activity = None
     if last_upload_days is not None:
+        activity = 50.0
         if last_upload_days <= 2:
             activity += 30
         elif last_upload_days <= 7:
@@ -337,43 +474,28 @@ def analyze(data: dict) -> dict:
             activity -= 20
         else:
             activity -= 40
-    if videos_per_week is not None:
-        if videos_per_week >= 7:
-            activity += 20
-        elif videos_per_week >= 3:
-            activity += 15
-        elif videos_per_week >= 1:
-            activity += 8
-        elif videos_per_week < 0.25:
-            activity -= 15
-    activity = clamp(activity)
+        if videos_per_week is not None:
+            if videos_per_week >= 7:
+                activity += 20
+            elif videos_per_week >= 3:
+                activity += 15
+            elif videos_per_week >= 1:
+                activity += 8
+            elif videos_per_week < 0.25:
+                activity -= 15
+        activity = clamp(activity)
 
-    # Consistency: gaps kitne barabar hain
-    consistency = 50.0
+    # Consistency: smooth formula, koi cliff nahi (consistency_score dekho).
+    # Kam se kam 3 gap chahiye, warna data kam hai -> None.
+    consistency = None
     if len(gaps_days) >= 3 and safe_mean(gaps_days):
-        # Sabse lamba gap sabse bada sanket hai; ek hi din kai upload
-        # (burst) ko sazaa nahi milni chahiye
-        max_gap = max(gaps_days)
-        if max_gap <= 2:
-            consistency = 95.0
-        elif max_gap <= 7:
-            consistency = 80.0
-        elif max_gap <= 14:
-            consistency = 62.0
-        elif max_gap <= 30:
-            consistency = 42.0
-        elif max_gap <= 90:
-            consistency = 25.0
-        else:
-            consistency = 10.0
         cv = statistics.pstdev(gaps_days) / safe_mean(gaps_days)
-        consistency = clamp(consistency - min(cv * 8, 15))
-    elif gaps_days:
-        consistency = 60.0
+        consistency = consistency_score(max(gaps_days), cv)
 
     # Packaging: title ki lambai, number/sawaal, dohraav
-    packaging = 50.0
+    packaging = None
     if title_lens:
+        packaging = 50.0
         avg_len = safe_mean(title_lens)
         if 30 <= avg_len <= 70:
             packaging += 20
@@ -392,41 +514,54 @@ def analyze(data: dict) -> dict:
             packaging -= 12  # ek hi shabd har title me
         if hindi_titles and english_titles == 0 and mixed_titles == 0:
             packaging -= 5  # sirf Hindi title, English search me kam dikhega
-    packaging = clamp(packaging)
+        packaging = clamp(packaging)
 
-    # Performance: views vs subscribers + growth
-    performance = 50.0
+    # Performance: views vs subscribers + growth (median views/day)
     avg_views = safe_mean(views)
     views_per_sub = (avg_views / subs) if (avg_views is not None and subs) else None
-    if views_per_sub is not None:
-        bonus_scale = 0.5 if (subs or 0) < 100 else 1.0
-        if views_per_sub >= 1:
-            performance += 35 * bonus_scale
-        elif views_per_sub >= 0.3:
-            performance += 25 * bonus_scale
-        elif views_per_sub >= 0.1:
-            performance += 12 * bonus_scale
-        elif views_per_sub < 0.02:
-            performance -= 15
-    if growth_pct is not None:
-        if growth_pct >= 50:
-            performance += 15
-        elif growth_pct >= 10:
-            performance += 8
-        elif growth_pct <= -50:
-            performance -= 15
-        elif growth_pct <= -10:
-            performance -= 8
-    performance = clamp(performance)
+    growth_for_score = growth_vpd_pct if growth_vpd_pct is not None else growth_pct
+    performance = None
+    if views_per_sub is not None or growth_for_score is not None:
+        performance = 50.0
+        if views_per_sub is not None:
+            # 100 se kam subscribers par ye anupaat matlab nahi rakhta:
+            # bonus aadha, aur taareef wali salah band (suggestions me).
+            bonus_scale = 0.5 if (subs or 0) < 100 else 1.0
+            if views_per_sub >= 1:
+                performance += 35 * bonus_scale
+            elif views_per_sub >= 0.3:
+                performance += 25 * bonus_scale
+            elif views_per_sub >= 0.1:
+                performance += 12 * bonus_scale
+            elif views_per_sub < 0.02:
+                performance -= 15
+        if growth_for_score is not None:
+            if growth_for_score >= 50:
+                performance += 15
+            elif growth_for_score >= 10:
+                performance += 8
+            elif growth_for_score <= -50:
+                performance -= 15
+            elif growth_for_score <= -10:
+                performance -= 8
+        performance = clamp(performance)
 
-    overall = round(
-        activity * 0.25 + consistency * 0.20 + packaging * 0.25 + performance * 0.30
-    )
-    grade = (
-        "A+" if overall >= 90 else "A" if overall >= 80 else
-        "B" if overall >= 65 else "C" if overall >= 50 else
-        "D" if overall >= 35 else "E"
-    )
+    components = {"activity": (activity, 0.25),
+                  "consistency": (consistency, 0.20),
+                  "packaging": (packaging, 0.25),
+                  "performance": (performance, 0.30)}
+    available = {k: (v, w) for k, (v, w) in components.items() if v is not None}
+    missing_components = [k for k, (v, _w) in components.items() if v is None]
+    if available:
+        total_w = sum(w for _v, w in available.values())
+        overall = round(sum(v * w for v, w in available.values()) / total_w)
+        grade = (
+            "A+" if overall >= 90 else "A" if overall >= 80 else
+            "B" if overall >= 65 else "C" if overall >= 50 else
+            "D" if overall >= 35 else "E"
+        )
+    else:
+        overall, grade = None, "—"
 
     return {
         "subs": subs,
@@ -446,9 +581,18 @@ def analyze(data: dict) -> dict:
         "max_gap_days": max(gaps_days) if gaps_days else None,
         "last_upload_days": last_upload_days,
         "best_day": best_day,
+        "best_day_videos": best_day_videos,
+        "best_day_note": best_day_note,
+        "timezone": tz_name,
         "day_counter": day_counter,
         "hour_counter": hour_counter,
         "growth_pct": growth_pct,
+        "growth_views_per_day_pct": growth_vpd_pct,
+        "numbered_median_views": safe_median(numbered_views),
+        "unnumbered_median_views": safe_median(unnumbered_views),
+        "n_numbered_with_views": len(numbered_views),
+        "n_unnumbered_with_views": len(unnumbered_views),
+        "missing_components": missing_components,
         "recent10_avg": safe_mean(recent10),
         "prev10_avg": safe_mean(prev10),
         "avg_title_len": safe_mean(title_lens),
@@ -464,10 +608,10 @@ def analyze(data: dict) -> dict:
         "top_video": top_video,
         "bottom_video": bottom_video,
         "scores": {
-            "activity": round(activity),
-            "consistency": round(consistency),
-            "packaging": round(packaging),
-            "performance": round(performance),
+            "activity": round(activity) if activity is not None else None,
+            "consistency": round(consistency) if consistency is not None else None,
+            "packaging": round(packaging) if packaging is not None else None,
+            "performance": round(performance) if performance is not None else None,
             "overall": overall,
             "grade": grade,
         },
@@ -482,9 +626,15 @@ DAYS_HI = ["Somvaar", "Mangalvaar", "Budhvaar", "Guruvaar", "Shukravaar", "Shani
 DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
+DATA_LABEL = {"hi": "[आपके data से]", "en": "[From your data]"}
+TIP_LABEL = {"hi": "[आम सलाह]", "en": "[General tip]"}
+
+
 def suggestions(a: dict, lang: str) -> list[str]:
+    """Har salah par label: aapke data se hai ya aam salah hai."""
     hi = lang == "hi"
     out: list[str] = []
+    tips: list[str] = []  # aam salah, data-backed nahi
     n = max(a["n_titles"], 1)
 
     # Activity / gap
@@ -558,7 +708,8 @@ def suggestions(a: dict, lang: str) -> list[str]:
             f"subscribers ({fmt(a['subs'])}). Even existing subscribers are not clicking — "
             "make the title/thumbnail benefit clearer."
         )
-    if a["views_per_sub"] is not None and a["views_per_sub"] >= 1:
+    if (a["views_per_sub"] is not None and a["views_per_sub"] >= 1
+            and (a["subs"] or 0) >= 100):
         out.append(
             f"Average views ({fmt(a['avg_views'])}) subscribers ({fmt(a['subs'])}) se zyada hain — "
             "ye achha signal hai, video naye logo tak ja raha hai. Jo topic sabse zyada chala, "
@@ -568,7 +719,19 @@ def suggestions(a: dict, lang: str) -> list[str]:
             "videos reach new viewers. Build a series around the best topic."
         )
 
-    # Growth
+    if (a["views_per_sub"] is not None and a["views_per_sub"] >= 1
+            and (a["subs"] or 0) < 100):
+        tips.append(
+            f"Views subscribers ({fmt(a['subs'])}) se zyada dikh rahe hain, par "
+            "100 se kam subscribers par ye anupaat chhote sample ka khel hai — "
+            "ise safalta ka saboot mat mano, pehle 100 subscribers paar karo."
+            if hi else
+            f"Views look higher than subscribers ({fmt(a['subs'])}), but under "
+            "100 subscribers that ratio is a small-sample effect — do not "
+            "read it as proof yet; cross 100 subscribers first."
+        )
+
+    # Growth (median views/day par aadharit)
     if a["growth_pct"] is not None and a["growth_pct"] <= -30:
         out.append(
             f"Taaza 10 video ke average views ({fmt(a['recent10_avg'])}) pehle ke 10 "
@@ -607,15 +770,47 @@ def suggestions(a: dict, lang: str) -> list[str]:
             f"Titles are very short (avg {a['avg_title_len']:.0f} chars). "
             "Add the main topic keywords so search can find them."
         )
-    if a["n_titles"] >= 8 and a["with_number"] / n < 0.1:
+    # Number wale title: daava sirf tab jab channel ke apne data me dono
+    # tarah ke title hon aur views ki tulna ho sake. Warna aam salah.
+    num_med = a.get("numbered_median_views")
+    unnum_med = a.get("unnumbered_median_views")
+    enough = (a.get("n_numbered_with_views", 0) >= 3
+              and a.get("n_unnumbered_with_views", 0) >= 3
+              and num_med is not None and unnum_med)
+    if enough and num_med > unnum_med * 1.2:
         out.append(
-            f"{a['n_titles']} title me sirf {a['with_number']} me number hai. "
-            "Number wale title (jaise '5 galtiyan', '7 din me') zyada click hote hain — "
-            "har 3-4 video me ek aisa try karo."
+            f"Tumhare number wale title ke beech wale (median) views "
+            f"({fmt(num_med)}) bina number wale ({fmt(unnum_med)}) se zyada "
+            "hain — number wale title jaari rakho, har 3-4 video me ek aisa rakho."
             if hi else
-            f"Only {a['with_number']} of {a['n_titles']} titles contain a number. "
-            "Number titles get more clicks — try one every 3-4 videos."
+            f"Your numbered titles' median views ({fmt(num_med)}) beat "
+            f"unnumbered ones ({fmt(unnum_med)}) — keep using numbers, "
+            "about one title in every 3-4."
         )
+    elif a["n_titles"] >= 8 and a["with_number"] / n < 0.1:
+        if enough:
+            tips.append(
+                f"Tumhare data me number wale title ka fayda abhi saaf nahi "
+                f"dikha (median {fmt(num_med)} banaam {fmt(unnum_med)}), phir "
+                "bhi aam taur par number wale title zyada click hote hain — "
+                "ek-do baar aazma kar apna data dekho."
+                if hi else
+                f"Your own data does not clearly show a number-title benefit "
+                f"yet (median {fmt(num_med)} vs {fmt(unnum_med)}); generally "
+                "number titles get more clicks — test a couple and measure."
+            )
+        else:
+            tips.append(
+                f"{a['n_titles']} title me sirf {a['with_number']} me number hai. "
+                "Tumhare channel par iska data abhi kam hai, par aam taur par "
+                "number wale title (jaise '5 galtiyan') zyada click hote hain — "
+                "har 3-4 video me ek aisa try karo."
+                if hi else
+                f"Only {a['with_number']} of {a['n_titles']} titles contain a "
+                "number. Your channel does not have enough data to prove it "
+                "here, but generally number titles get more clicks — try one "
+                "every 3-4 videos."
+            )
     if a["n_titles"] >= 8 and a["hindi_titles"] > 0 and a["mixed_titles"] == 0 and a["english_titles"] == 0:
         out.append(
             f"Saare {a['hindi_titles']} title sirf Hindi (Devanagari) me hain. "
@@ -643,18 +838,29 @@ def suggestions(a: dict, lang: str) -> list[str]:
             "and hurts clicks. Capitalize only 1-2 words."
         )
 
-    # Best day
-    if a["best_day"] is not None and a["n_videos"] >= 10:
+    # Best day: sirf >=4 video wale din par, kamzor saboot label ke saath
+    if a["best_day"] is not None:
         day = (DAYS_HI if hi else DAYS_EN)[a["best_day"]]
         out.append(
-            f"Data ke hisaab se {day} ko dale gaye video sabse zyada chale hain. "
-            f"Main video {day} ko dalne ki aadat banao."
+            f"{day} ko dale {a.get('best_day_videos', 0)} video ki views/day "
+            f"({a.get('timezone', 'Asia/Kolkata')} samay se) sabse achhi rahi. "
+            "Ye kamzor saboot hai, pakka niyam nahi — main video usi din "
+            "daalkar khud aazmao."
             if hi else
-            f"Videos posted on {day} performed best in this data. "
-            f"Make {day} your main upload day."
+            f"Your {a.get('best_day_videos', 0)} videos posted on {day} "
+            f"({a.get('timezone', 'Asia/Kolkata')} time) had the best "
+            "views/day. Weak evidence, not a proven rule — test it yourself."
+        )
+    elif a.get("best_day_note"):
+        tips.append(
+            "Best upload day: data abhi kam hai — kisi ek din 4 video hue "
+            "hi nahi, isliye din ka daava nahi kiya gaya."
+            if hi else
+            "Best upload day: not enough data yet — no single day has 4 "
+            "videos, so no day claim is made."
         )
 
-    if not out:
+    if not out and not tips:
         out.append(
             "Data me koi badi kamzori nahi dikhi — yahi gati aur format jaari rakho, "
             "aur har mahine ye report dobara chala kar badlaav dekho."
@@ -662,7 +868,9 @@ def suggestions(a: dict, lang: str) -> list[str]:
             "No major weakness in the data — keep this pace and format, "
             "and re-run this report monthly to track change."
         )
-    return out
+    lang_key = "hi" if hi else "en"
+    return ([f"{DATA_LABEL[lang_key]} {x}" for x in out]
+            + [f"{TIP_LABEL[lang_key]} {x}" for x in tips])
 
 
 # --------------------------------------------------------------------------- #
@@ -671,6 +879,11 @@ def suggestions(a: dict, lang: str) -> list[str]:
 
 def verdict(a: dict, lang: str) -> str:
     s = a["scores"]["overall"]
+    if s is None:
+        return ("Data itna kam hai ki score banana sahi nahi hoga — "
+                "pehle kuch video aur daalo." if lang == "hi" else
+                "Too little data to score honestly — publish a few "
+                "more videos first.")
     if lang == "hi":
         if s >= 80:
             return "Channel majboot haal me hai — ab scale karne ka samay hai."
@@ -720,7 +933,10 @@ def build_rows(data: dict, a: dict, lang: str) -> list[tuple[str, str]]:
         ("Growth: taaza 10 vs pehle 10" if hi else "Growth: latest 10 vs previous 10",
          f"{a['growth_pct']:+.0f}%" if a["growth_pct"] is not None else "—"),
         ("Sabse achha din" if hi else "Best upload day",
-         days[a["best_day"]] if a["best_day"] is not None else "—"),
+         (f"{days[a['best_day']]} ({a.get('best_day_videos', 0)} video, "
+          f"{a.get('timezone', 'Asia/Kolkata')})"
+          if a["best_day"] is not None
+          else ("data abhi kam hai" if hi else "not enough data yet"))),
         ("Title ki average lambai" if hi else "Avg title length",
          f"{a['avg_title_len']:.0f}" if a["avg_title_len"] is not None else "—"),
         ("Number wale title" if hi else "Titles with numbers",
@@ -753,15 +969,27 @@ def render_md(data: dict, a: dict, lang: str) -> str:
         "",
         f"- Channel: {data['url']}",
         f"- {'Report ki tareekh' if hi else 'Report date'}: {datetime.now().strftime('%d %B %Y')}",
-        f"- **{'Kul score' if hi else 'Overall score'}: {s['overall']}/100 (Grade {s['grade']})**",
+        f"- **{'Kul score' if hi else 'Overall score'}: "
+        f"{s['overall'] if s['overall'] is not None else '—'}/100 (Grade {s['grade']})**",
         f"- {verdict(a, lang)}",
         "",
         f"## {'Score ka hisaab' if hi else 'Score breakdown'}",
         "",
     ]
     for label, val in score_rows(a, lang):
-        bar = "█" * (val // 5) + "░" * (20 - val // 5)
-        lines.append(f"- {label}: **{val}/100** `{bar}`")
+        if val is None:
+            lines.append(f"- {label}: **—** (data kam hai / not enough data)")
+        else:
+            bar = "█" * (val // 5) + "░" * (20 - val // 5)
+            lines.append(f"- {label}: **{val}/100** `{bar}`")
+    if a.get("missing_components"):
+        lines.append("")
+        lines.append(
+            "- Note: " + ", ".join(a["missing_components"]) +
+            " ka data nahi mila, isliye overall score baaki hisson ke "
+            "weights ko renormalize karke bana hai." if hi else
+            "- Note: no data for " + ", ".join(a["missing_components"]) +
+            "; overall renormalizes the weights of available components.")
     lines += ["", f"## {'Aankde' if hi else 'Numbers'}", "", "| | |", "|---|---|"]
     for k, v in build_rows(data, a, lang):
         lines.append(f"| {k} | {v} |")
@@ -811,6 +1039,13 @@ def render_html(data: dict, a: dict, lang: str) -> str:
 
     score_html = ""
     for label, val in score_rows(a, lang):
+        if val is None:
+            score_html += f"""
+        <div class="score">
+          <div class="score-head"><span>{esc(label)}</span><b>—</b></div>
+          <div class="muted">{'data kam hai' if hi else 'not enough data'}</div>
+        </div>"""
+            continue
         color = "#2e9e4f" if val >= 65 else "#e0a100" if val >= 45 else "#d64545"
         score_html += f"""
         <div class="score">
@@ -871,7 +1106,7 @@ def render_html(data: dict, a: dict, lang: str) -> str:
   <h1>{name}</h1>
   <div class="muted"><a href="{esc(data['url'])}">{esc(data['url'])}</a> ·
     {datetime.now().strftime('%d %B %Y')}</div>
-  <div class="big">{s['overall']}<span style="font-size:1.2rem;color:#888">/100</span>
+  <div class="big">{s['overall'] if s['overall'] is not None else '—'}<span style="font-size:1.2rem;color:#888">/100</span>
     <span class="grade">{s['grade']}</span></div>
   <p>{esc(verdict(a, lang))}</p>
   <h2>{'Score ka hisaab' if hi else 'Score breakdown'}</h2>
@@ -904,6 +1139,9 @@ def main(argv=None) -> int:
                    help="Report ki bhasha: hi (default) ya en")
     p.add_argument("--out", default=".",
                    help="Report kahan rakhein (default: yahi folder)")
+    p.add_argument("--tz", default="Asia/Kolkata",
+                   help="Best day/time ke liye timezone (default Asia/Kolkata; "
+                        "UTC, America/New_York, +05:30 bhi chalega)")
     p.add_argument("--no-enrich", action="store_true",
                    help="Sirf flat data use karo (tez, par timestamp/likes nahi milenge)")
     args = p.parse_args(argv)
@@ -912,13 +1150,18 @@ def main(argv=None) -> int:
     print(f"Channel ka data la raha hoon: {url} ...")
     data = fetch_channel(url, limit=max(1, args.videos), enrich=not args.no_enrich)
 
+    for err in data.get("fetch_errors") or []:
+        print(f"Chetaavni: kuch data nahi aaya — {err}")
+    if data.get("enrich_error_count"):
+        print(f"Chetaavni: {data['enrich_error_count']} video ki detail nahi "
+              f"aayi (pehli wajah: {data.get('enrich_error_sample')})")
     if not data["videos"]:
         print("Koi video nahi mila. Handle/URL jaancho, ya channel par video hai ya nahi dekho.")
         return 1
     if not data.get("name"):
         data["name"] = args.channel
 
-    a = analyze(data)
+    a = analyze(data, tz=args.tz)
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / "report.md"
@@ -932,9 +1175,14 @@ def main(argv=None) -> int:
     print(f"Subscribers : {fmt(a['subs'])}")
     print(f"Video jaache: {a['n_videos']}  (Shorts {a['n_shorts']} / Lambe {a['n_longs']})")
     print(f"Average views: {fmt(a['avg_views'])}   Median: {fmt(a['median_views'])}")
-    print(f"Score       : {s['overall']}/100 (Grade {s['grade']})")
-    print(f"  Activity {s['activity']} | Consistency {s['consistency']} | "
-          f"Packaging {s['packaging']} | Performance {s['performance']}")
+    def _sc(v):
+        return "—" if v is None else str(v)
+    print(f"Score       : {_sc(s['overall'])}/100 (Grade {s['grade']})")
+    print(f"  Activity {_sc(s['activity'])} | Consistency {_sc(s['consistency'])} | "
+          f"Packaging {_sc(s['packaging'])} | Performance {_sc(s['performance'])}")
+    if a.get("missing_components"):
+        print("  Note: " + ", ".join(a["missing_components"]) +
+              " ka data nahi mila; overall baaki hisson se renormalize hua.")
     print()
     print("Pehle 3 sudhaar:")
     for i, sug in enumerate(suggestions(a, args.lang)[:3], 1):

@@ -1,6 +1,49 @@
 # YouTube Channel Analyzer 📊 — by Toro
 
-**किसी भी channel की झटपट जाँच + अपने Studio CSV की गहरी जाँच — हिंदी, Hinglish या English में।**
+## ▶️ Start in 3 steps — no coding needed
+
+> **Type any channel name → get its score and what to fix.**
+> Hindi, Hinglish or English. Works for any country.
+
+### Step 1 — Download
+Click the green **Code** button on GitHub → **Download ZIP** → unzip it.
+(You need Python once: https://www.python.org — tick
+"Add Python to PATH" while installing.)
+
+### Step 2 — Double-click / one command
+- **Windows:** double-click **`start.bat`**
+- **Mac / Linux:** `./start.sh`
+- Or anywhere: `python run.py`
+
+First time it sets everything up by itself (1–2 minutes).
+After that it starts in seconds.
+
+### Step 3 — Use it
+Your browser opens automatically. Type a channel name like
+`@PawanKosh`, tap **Analyze**, read the score and fixes.
+Not sure? Tap an **Example** button and watch it work.
+
+![App screenshot](docs/screenshot.png)
+
+---
+
+## ▶️ 3 कदम में शुरू करो — coding की ज़रूरत नहीं
+
+> **किसी भी channel का नाम डालो → score और सुधार की रिपोर्ट पाओ।**
+
+1. **Download करो** — GitHub पर हरा **Code** बटन → **Download ZIP** → खोलो।
+   (Python एक बार चाहिए: https://www.python.org — लगाते समय
+   "Add Python to PATH" वाला box tick करना।)
+2. **चलाओ** — Windows पर **`start.bat`** पर double-click,
+   Mac/Linux पर `./start.sh`, या `python run.py`।
+   पहली बार सब अपने आप लग जाएगा (1–2 मिनट), फिर हर बार तुरंत चलेगा।
+3. **इस्तेमाल करो** — browser अपने आप खुलेगा। Channel का नाम डालो,
+   **जाँच करो** दबाओ, score और सुधार पढ़ो। समझ न आए तो
+   **उदाहरण** वाला बटन दबाकर देख लो।
+
+---
+
+## What it does
 
 Two audits in one open-source tool:
 
@@ -12,6 +55,8 @@ Two audits in one open-source tool:
    CTR, retention, watch time, impressions, weighted CTR, quartile
    comparisons. English **and Hindi** Studio headers supported; the
    Studio "Total" row is excluded so nothing double-counts.
+   No file yet? The app has a **Download sample CSV** button and a
+   **Try with sample** button.
 
 Plus: **competitor comparison** (2–3 channels), **saved history**
 (SQLite, opt-in), **PDF report download**, and a **mobile-first web app**.
@@ -20,45 +65,53 @@ Plus: **competitor comparison** (2–3 channels), **saved history**
 > हर score के पीछे formula और सबूत दिखता है (`docs/SCORING.md`)।
 > Channel Doctor नियम-आधारित (rule-based) है — झूठा "AI" दावा नहीं।
 
-## Quick start (web app)
+## Put it online for free (one link for everyone)
+
+Hugging Face Spaces, Render or Railway — step-by-step in
+[`docs/DEPLOY.md`](docs/DEPLOY.md). A `Dockerfile` is included.
+
+## For developers
 
 ```bash
 git clone https://github.com/Mallllllsn/youtube-channel-analyzer
 cd youtube-channel-analyzer
+python run.py                 # venv + deps + server + browser, automatic
+# or the manual way:
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 uvicorn backend.app:app --host 0.0.0.0 --port 8000
-# open http://localhost:8000  (phone par bhi chalega)
 ```
 
 Docker: `docker build -t analyzer . && docker run -p 8000:8000 analyzer`
+(the image respects `$PORT` for Render/Railway/Hugging Face).
 
-## CLI (original v1, still works)
+CLI (original v1, still works):
 
 ```bash
 python analyze.py @PawanKosh --videos 30 --lang hi
 # -> report.md + report.html + console summary
 ```
 
-## API
+### API
 
 | Endpoint | What |
 |---|---|
 | `GET /health` | status |
 | `POST /api/public-audit` `{channel, lang, videos, save}` | public audit JSON |
 | `POST /api/csv-audit` (multipart `file`, `lang`, `save`) | Studio CSV audit |
+| `GET /api/sample-csv` | download a sample Studio CSV to try |
 | `POST /api/competitor` `{channels:[...], lang}` | compare 2–3 channels |
 | `GET /api/history` | saved audits (opt-in only) |
 | `GET /api/history/{id}/pdf` | PDF report download |
 
 `lang`: `hi` (हिंदी) · `hinglish` · `en`.
 
-Try the CSV audit with `examples/sample-studio-report.csv`.
-How to export yours: YouTube Studio → Analytics → Advanced Mode →
-Export current view (content/video report with Views, Impressions,
-CTR, Average view duration, Average percentage viewed, publish time).
+How to export your Studio CSV: YouTube Studio → Analytics →
+Advanced Mode → Export current view (content/video report with Views,
+Impressions, CTR, Average view duration, Average percentage viewed,
+publish time).
 
-## Tests
+### Tests
 
 ```bash
 pip install -r requirements-dev.txt   # or: pip install pytest httpx
