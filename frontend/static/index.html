@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YouTube Channel Analyzer — by Toro</title>
+<style>
+:root{--bg:#0f1115;--card:#1a1e27;--text:#f2f4f8;--muted:#9aa3b2;--accent:#ffb020;--accent2:#ff5252;--border:#2a2f3a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text)}
+.wrap{max-width:760px;margin:0 auto;padding:16px}
+header{text-align:center;padding:18px 0 6px}
+h1{font-size:26px;margin:0}h1 span{color:var(--accent)}
+.sub{color:var(--muted);font-size:14px;margin-top:6px}
+.langs{display:flex;gap:8px;justify-content:center;margin:14px 0}
+.langs button,.tabs button{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:8px 16px;font-size:14px;cursor:pointer}
+.langs button.on,.tabs button.on{background:var(--accent);color:#111;border-color:var(--accent);font-weight:700}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:14px}
+input[type=text],input[type=file]{width:100%;padding:13px;border-radius:12px;border:1px solid var(--border);background:#12151c;color:var(--text);font-size:16px;margin-bottom:10px}
+.go{width:100%;padding:14px;border:0;border-radius:12px;background:linear-gradient(90deg,var(--accent),var(--accent2));color:#111;font-size:16px;font-weight:800;cursor:pointer}
+.go:disabled{opacity:.5}
+label.chk{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:14px;margin:4px 0 12px}
+.score{font-size:52px;font-weight:900;text-align:center}
+.grade{text-align:center;color:var(--accent);font-size:20px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#12151c;border:1px solid var(--border);border-radius:12px;padding:12px}
+.stat b{display:block;font-size:20px}.stat span{color:var(--muted);font-size:12px}
+h3{margin:16px 0 8px;color:var(--accent)}
+li{margin-bottom:8px;line-height:1.5}
+.ev{color:var(--muted);font-size:13px}
+pre{white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--muted)}
+.hidden{display:none}
+.err{color:#ff7b7b}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:18px}
+a{color:var(--accent)}
+.howto{background:linear-gradient(135deg,#232838,#1a1e27);border:1px solid var(--accent);border-radius:16px;padding:16px;margin-bottom:14px;text-align:center}
+.howto b{color:var(--accent);font-size:17px}
+.steps{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+.step{background:#12151c;border:1px solid var(--border);border-radius:999px;padding:7px 13px;font-size:13px}
+.step i{color:var(--accent);font-style:normal;font-weight:800}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
+.chip{background:#12151c;color:var(--accent);border:1px dashed var(--accent);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;text-decoration:none}
+.hint{color:var(--muted);font-size:13px;margin:0 0 10px;line-height:1.5}
+.spinner{width:34px;height:34px;border:4px solid var(--border);border-top-color:var(--accent);border-radius:50%;margin:18px auto;animation:spin 0.8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.summary{background:linear-gradient(135deg,#2a2113,#1a1e27);border:1px solid var(--accent);border-radius:16px;padding:14px;margin:14px 0;text-align:center}
+.errbox{background:#2a1518;border:1px solid #ff7b7b;border-radius:12px;padding:12px;color:#ffb3b3;line-height:1.5}
+input[type=text]{font-size:18px;padding:16px}
+.dl{display:inline-block;margin-top:10px;background:var(--card);border:1px solid var(--accent);color:var(--accent);padding:10px 16px;border-radius:999px;text-decoration:none;font-weight:700}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>📊 YouTube Channel <span>Analyzer</span></h1>
+<div class="sub" id="tagline"></div>
+<div class="langs">
+<button data-lang="hi">हिंदी</button>
+<button data-lang="hinglish">Hinglish</button>
+<button data-lang="en">English</button>
+</div>
+</header>
+<div class="howto"><b id="howTitle"></b>
+<div class="steps"><span class="step"><i>1</i> <span id="step1"></span></span><span class="step"><i>2</i> <span id="step2"></span></span><span class="step"><i>3</i> <span id="step3"></span></span></div></div>
+<div class="tabs">
+<button data-tab="public" class="on"></button>
+<button data-tab="csv"></button>
+<button data-tab="comp"></button>
+<button data-tab="hist"></button>
+</div>
+
+<section id="tab-public" class="card">
+<p class="hint" id="pubHint"></p>
+<input type="text" id="channel" placeholder="@PawanKosh" autocomplete="off">
+<div class="chips"><button type="button" class="chip" id="exPawan"></button><button type="button" class="chip" id="exBeast"></button></div>
+<label class="chk"><input type="checkbox" id="savePublic"> <span id="saveLbl1"></span></label>
+<button class="go" id="goPublic"></button>
+<div id="outPublic"></div>
+</section>
+
+<section id="tab-csv" class="card hidden">
+<p class="hint" id="csvHint"></p>
+<div class="chips"><a class="chip" href="/api/sample-csv" download id="dlSample"></a><button type="button" class="chip" id="trySample"></button></div>
+<input type="file" id="csvFile" accept=".csv">
+<label class="chk"><input type="checkbox" id="saveCsv"> <span id="saveLbl2"></span></label>
+<button class="go" id="goCsv"></button>
+<div id="outCsv"></div>
+</section>
+
+<section id="tab-comp" class="card hidden">
+<p class="hint" id="compHint"></p>
+<input type="text" id="comp1" placeholder="@Channel1">
+<input type="text" id="comp2" placeholder="@Channel2">
+<input type="text" id="comp3" placeholder="@Channel3 (optional)">
+<button class="go" id="goComp"></button>
+<div id="outComp"></div>
+</section>
+
+<section id="tab-hist" class="card hidden">
+<p class="hint" id="histHint"></p>
+<button class="go" id="goHist"></button>
+<div id="outHist"></div>
+</section>
+
+<footer>by Toro · MIT · <a href="https://github.com/Mallllllsn/youtube-channel-analyzer">GitHub</a></footer>
+</div>
+<script>
+const L={
+hi:{tag:"किसी भी channel की झटपट जाँच + अपने Studio CSV की गहरी जाँच",pub:"झटपट जाँच",csv:"CSV गहरी जाँच",comp:"तुलना",hist:"पुरानी रिपोर्ट",go:"जाँच करो",save:"रिपोर्ट सहेजो (history)",wait:"जाँच चल रही है… थोड़ा समय लगेगा",score:"Score",subs:"Subscribers",avg:"औसत views",shorts:"Shorts औसत",longs:"लंबे औसत",growth:"वृद्धि (views/day)",doctor:"चैनल डॉक्टर",plan:"30 दिन का प्लान",pdf:"PDF रिपोर्ट उतारो",empty:"कोई सहेजी रिपोर्ट नहीं है",how:"बस channel का नाम डालो, रिपोर्ट तैयार मिलेगी — कोई coding नहीं",s1:"Channel का नाम डालो",s2:"जाँच करो दबाओ",s3:"Score और सुधार पढ़ो",pubHint:"अपने या किसी भी channel का नाम (@नाम) या link डालो। उदाहरण देखने के लिए नीचे वाला बटन दबाओ।",ex1:"उदाहरण: @PawanKosh",ex2:"उदाहरण: @MrBeast",csvHint:"अपनी YouTube Studio रिपोर्ट (CSV) डालो तो CTR और retention की गहरी जाँच होगी। फ़ाइल नहीं है? नमूना उतारकर वही डालकर देखो।",dl:"नमूना CSV उतारो",tryS:"नमूने से तुरंत जाँचो",compHint:"2 या 3 channel के नाम डालो, कौन आगे है साफ़ दिखेगा।",histHint:"यहाँ वही रिपोर्ट दिखेगी जो तुमने सहेजी थी।",needChan:"पहले channel का नाम डालो, जैसे @PawanKosh",needCsv:"पहले CSV फ़ाइल चुनो — या ऊपर नमूने से जाँचो",needComp:"कम से कम 2 channel के नाम डालो",fail:"जाँच नहीं हो पाई। नाम सही लिखा है? Internet चल रहा है? फिर कोशिश करो।",waitSub:"Channel का data पढ़ा जा रहा है, 15-30 सेकंड लग सकते हैं…",verdict:"एक नज़र में"},
+hinglish:{tag:"Kisi bhi channel ki jhatpat jaanch + apne Studio CSV ki gehri jaanch",pub:"Jhatpat Jaanch",csv:"CSV Gehri Jaanch",comp:"Tulna",hist:"Purani Report",go:"Jaanch karo",save:"Report sahejo (history)",wait:"Jaanch chal rahi hai… thoda samay lagega",score:"Score",subs:"Subscribers",avg:"Ausat views",shorts:"Shorts ausat",longs:"Lambe ausat",growth:"Vriddhi (views/day)",doctor:"Channel Doctor",plan:"30 din ka plan",pdf:"PDF report utaaro",empty:"Koi saheji report nahi hai",how:"Bas channel ka naam daalo, report taiyaar milegi — koi coding nahi",s1:"Channel ka naam daalo",s2:"Jaanch karo dabao",s3:"Score aur sudhaar padho",pubHint:"Apne ya kisi bhi channel ka naam (@naam) ya link daalo. Udaaharan dekhne ke liye neeche wala button dabao.",ex1:"Udaaharan: @PawanKosh",ex2:"Udaaharan: @MrBeast",csvHint:"Apni YouTube Studio report (CSV) daalo to CTR aur retention ki gehri jaanch hogi. File nahi hai? Namuna utaarkar wahi daalkar dekho.",dl:"Namuna CSV utaaro",tryS:"Namune se turant jaancho",compHint:"2 ya 3 channel ke naam daalo, kaun aage hai saaf dikhega.",histHint:"Yahan wahi report dikhegi jo tumne saheji thi.",needChan:"Pehle channel ka naam daalo, jaise @PawanKosh",needCsv:"Pehle CSV file chuno — ya upar namune se jaancho",needComp:"Kam se kam 2 channel ke naam daalo",fail:"Jaanch nahi ho paayi. Naam sahi likha hai? Internet chal raha hai? Phir koshish karo.",waitSub:"Channel ka data padha ja raha hai, 15-30 second lag sakte hain…",verdict:"Ek nazar me"},
+en:{tag:"Instant public audit of any channel + deep audit of your Studio CSV",pub:"Public Audit",csv:"CSV Deep Audit",comp:"Competitor",hist:"History",go:"Analyze",save:"Save report (history)",wait:"Analyzing… this takes a little time",score:"Score",subs:"Subscribers",avg:"Avg views",shorts:"Shorts avg",longs:"Long avg",growth:"Growth (views/day)",doctor:"Channel Doctor",plan:"30-day plan",pdf:"Download PDF report",empty:"No saved reports yet",how:"Just type a channel name and get the report — no coding needed",s1:"Type channel name",s2:"Tap Analyze",s3:"Read score & fixes",pubHint:"Type your own or any channel name (@handle) or link. Tap an example below to see how it works.",ex1:"Example: @PawanKosh",ex2:"Example: @MrBeast",csvHint:"Upload your YouTube Studio report (CSV) for a deep CTR and retention check. No file yet? Download the sample and try that.",dl:"Download sample CSV",tryS:"Try with sample now",compHint:"Type 2 or 3 channel names and see who is ahead.",histHint:"Reports you saved will show here.",needChan:"First type a channel name, like @PawanKosh",needCsv:"First choose a CSV file — or try the sample above",needComp:"Type at least 2 channel names",fail:"Could not analyze. Is the name spelled right? Is the internet working? Please try again.",waitSub:"Reading channel data, this can take 15-30 seconds…",verdict:"At a glance"}};
+let lang=localStorage.getItem("lang")||"hi";
+const $=id=>document.getElementById(id);
+function applyLang(){
+  const t=L[lang];
+  $("tagline").textContent=t.tag;
+  document.querySelectorAll(".tabs button").forEach(b=>b.textContent=t[{public:"pub",csv:"csv",comp:"comp",hist:"hist"}[b.dataset.tab]]);
+  document.querySelectorAll(".langs button").forEach(b=>b.classList.toggle("on",b.dataset.lang===lang));
+  ["goPublic","goCsv","goComp","goHist"].forEach(id=>$(id).textContent=t.go);
+  $("saveLbl1").textContent=t.save;$("saveLbl2").textContent=t.save;
+  $("howTitle").textContent=t.how;$("step1").textContent=t.s1;$("step2").textContent=t.s2;$("step3").textContent=t.s3;
+  $("pubHint").textContent=t.pubHint;$("csvHint").textContent=t.csvHint;
+  $("compHint").textContent=t.compHint;$("histHint").textContent=t.histHint;
+  $("exPawan").textContent=t.ex1;$("exBeast").textContent=t.ex2;
+  $("dlSample").textContent="⬇ "+t.dl;$("trySample").textContent="▶ "+t.tryS;
+  localStorage.setItem("lang",lang);
+}
+document.querySelectorAll(".langs button").forEach(b=>b.onclick=()=>{lang=b.dataset.lang;applyLang();});
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["public","csv","comp","hist"].forEach(k=>$("tab-"+k).classList.toggle("hidden",k!==b.dataset.tab));
+});
+const esc=s=>String(s??"—").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function postJSON(url,body){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const d=await r.json(); if(!r.ok) throw new Error(d.detail||r.status); return d;
+}
+function busy(el,btn){el.innerHTML='<div class="spinner"></div><p style="text-align:center">'+L[lang].wait+'<br><span class="ev">'+L[lang].waitSub+"</span></p>";btn.disabled=true;}
+function showErr(el,msg){el.innerHTML='<div class="errbox">'+esc(msg)+"</div>";}
+function friendly(e){const m=String(e&&e.message||e);return /failed to fetch|network/i.test(m)?L[lang].fail:(L[lang].fail+" ("+m+")");}
+function done(btn){btn.disabled=false;}
+function pdfLink(id){return id?`<a class="dl" href="/api/history/${id}/pdf">${L[lang].pdf}</a>`:"";}
+
+$("goPublic").onclick=async()=>{
+  const out=$("outPublic");
+  if(!$("channel").value.trim()){showErr(out,L[lang].needChan);$("channel").focus();return;}
+  busy(out,$("goPublic"));
+  try{
+    const d=await postJSON("/api/public-audit",{channel:$("channel").value.trim(),lang,save:$("savePublic").checked});
+    const a=d.analysis,s=a.scores,t=L[lang];
+    out.innerHTML=`
+      <div class="summary"><div class="ev">${t.verdict}</div>
+      <div class="score">${s.overall}<small style="font-size:20px">/100</small></div>
+      <div class="grade">${esc(d.channel_name||d.channel_input)} · Grade ${s.grade}</div>
+      <p class="ev">${esc(d.score_note)}</p></div>
+      <div class="grid">
+        <div class="stat"><b>${esc(d.subscribers)}</b><span>${t.subs}</span></div>
+        <div class="stat"><b>${esc(a.avg_views)}</b><span>${t.avg}</span></div>
+        <div class="stat"><b>${esc(a.short_avg_views)}</b><span>${t.shorts}</span></div>
+        <div class="stat"><b>${esc(a.long_avg_views)}</b><span>${t.longs}</span></div>
+        <div class="stat"><b>${esc(d.growth_views_per_day_pct)}%</b><span>${t.growth}</span></div>
+        <div class="stat"><b>${esc(d.title_analysis.avg_score)}</b><span>Title score</span></div>
+      </div>
+      ${d.best_upload_day?`<p class="ev">Best day: ${esc(d.best_upload_day.day)} (${esc(d.best_upload_day.note)})</p>`:""}
+      <h3>${esc(d.doctor.title)}</h3>
+      <ul>${d.doctor.recommendations.map(r=>`<li>${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
+      <h3>${esc(d.doctor.plan_30_days.title)}</h3>
+      <ul>${d.doctor.plan_30_days.weeks.map(w=>`<li><b>${w.week}:</b> ${esc(w.focus)}<br><span class="ev">${esc(w.measure)}</span></li>`).join("")}</ul>
+      <h3>Score formula</h3>
+      <pre>${d.score_transparency.map(r=>`${r.component}: ${r.score}/100 — ${r.formula}`).join("\n")}</pre>
+      ${pdfLink(d.saved_id)}`;
+  }catch(e){showErr(out,friendly(e));}
+  done($("goPublic"));
+};
+$("goCsv").onclick=async()=>{
+  const out=$("outCsv");const f=$("csvFile").files[0];
+  if(!f){showErr(out,L[lang].needCsv);return;}
+  busy(out,$("goCsv"));
+  try{
+    const fd=new FormData();fd.append("file",f);fd.append("lang",lang);
+    fd.append("save",$("saveCsv").checked?"true":"false");
+    const r=await fetch("/api/csv-audit",{method:"POST",body:fd});
+    const d=await r.json();if(!r.ok)throw new Error(d.detail||r.status);
+    renderCsv(out,d);
+  }catch(e){showErr(out,friendly(e));}
+  done($("goCsv"));
+};
+function renderCsv(out,d){
+    const m=d.metrics;
+    out.innerHTML=`
+      <div class="grid">
+        <div class="stat"><b>${esc(m.video_rows)}</b><span>Videos</span></div>
+        <div class="stat"><b>${esc(m.weighted_ctr_percent)}%</b><span>CTR (weighted)</span></div>
+        <div class="stat"><b>${esc(m.mean_avg_percentage_viewed)}%</b><span>Retention</span></div>
+        <div class="stat"><b>${esc(m.total_watch_time_hours)}</b><span>Watch hours</span></div>
+        <div class="stat"><b>${esc(m.total_views_in_export)}</b><span>Total views</span></div>
+        <div class="stat"><b>${esc(m.total_rows_excluded)}</b><span>Total rows excluded</span></div>
+      </div>
+      <h3>${L[lang].doctor}</h3>
+      <ul>${d.recommendations.map(r=>`<li><b>[${esc(r.priority)}] ${esc(r.area)}</b> — ${esc(r.finding)}<br>${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
+      ${pdfLink(d.saved_id)}`;
+}
+$("goComp").onclick=async()=>{
+  const out=$("outComp");
+  const channels=[$("comp1").value,$("comp2").value,$("comp3").value].map(s=>s.trim()).filter(Boolean);
+  if(channels.length<2){showErr(out,L[lang].needComp);return;}
+  busy(out,$("goComp"));
+  try{
+    const d=await postJSON("/api/competitor",{channels,lang});
+    out.innerHTML=`<div class="grid">${d.channels.map(c=>`
+      <div class="stat"><b>${c.overall_score}/100</b><span>${esc(c.channel)} · ${esc(c.subscribers)} subs · avg ${esc(c.avg_views)} views · ${esc(c.videos_per_week)}/week</span></div>`).join("")}</div>
+      <p class="ev">${esc(d.note)}</p>`;
+  }catch(e){showErr(out,friendly(e));}
+  done($("goComp"));
+};
+$("goHist").onclick=async()=>{
+  const out=$("outHist");busy(out,$("goHist"));
+  try{
+    const d=await (await fetch("/api/history")).json();
+    out.innerHTML=d.items.length?`<ul>${d.items.map(i=>`<li><b>${esc(i.label)}</b> — ${esc(i.summary)}<br><span class="ev">${esc(i.created_at)} · ${esc(i.kind)}</span> <a href="/api/history/${i.id}/pdf">PDF</a></li>`).join("")}</ul>`
+      :`<p>${L[lang].empty}</p>`;
+  }catch(e){showErr(out,friendly(e));}
+  done($("goHist"));
+};
+$("exPawan").onclick=()=>{$("channel").value="@PawanKosh";$("goPublic").click();};
+$("exBeast").onclick=()=>{$("channel").value="@MrBeast";$("goPublic").click();};
+$("channel").addEventListener("keydown",e=>{if(e.key==="Enter")$("goPublic").click();});
+$("trySample").onclick=async()=>{
+  const out=$("outCsv");busy(out,$("goCsv"));
+  try{
+    const blob=await (await fetch("/api/sample-csv")).blob();
+    const fd=new FormData();fd.append("file",blob,"sample-studio-report.csv");
+    fd.append("lang",lang);fd.append("save","false");
+    const r=await fetch("/api/csv-audit",{method:"POST",body:fd});
+    const d=await r.json();if(!r.ok)throw new Error(d.detail||r.status);
+    renderCsv(out,d);
+  }catch(e){showErr(out,friendly(e));}
+  done($("goCsv"));
+};
+applyLang();
+</script>
+</body>
+</html>
