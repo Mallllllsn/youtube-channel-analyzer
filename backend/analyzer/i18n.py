@@ -24,6 +24,14 @@ S = {
         "hinglish": "Ye score hamare tay niyamo se bana hai, YouTube ka official formula nahi hai. Har hisse ka formula aur saboot neeche hai.",
         "en": "This score uses our published rules, not an official YouTube formula. Formula and evidence for each part are below.",
     },
+    "from_your_data": {
+        "hi": "आपके data से", "hinglish": "Aapke data se",
+        "en": "From your data"},
+    "general_tip": {
+        "hi": "आम सलाह", "hinglish": "Aam salah", "en": "General tip"},
+    "not_enough_data": {
+        "hi": "data अभी कम है", "hinglish": "data abhi kam hai",
+        "en": "not enough data yet"},
     "week": {"hi": "हफ़्ता", "hinglish": "Hafta", "en": "Week"},
 }
 

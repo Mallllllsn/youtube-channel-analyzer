@@ -28,7 +28,7 @@ def _weaknesses_public(a: dict) -> list[dict]:
         elif la > sa * 1.5:
             w.append({"area": "long_first", "severity": 2,
                       "evidence": f"long avg {la:.0f} views vs Shorts {sa:.0f}"})
-    if s.get("packaging", 100) < 60:
+    if s.get("packaging") is not None and s["packaging"] < 60:
         w.append({"area": "packaging", "severity": 3,
                   "evidence": f"packaging score {s.get('packaging')}/100, "
                               f"avg title length {a.get('avg_title_len') or 0:.0f} chars"})
@@ -69,7 +69,15 @@ ACTIONS = {
 
 def doctor_public(a: dict, lang: str = "hi") -> dict:
     weaknesses = _weaknesses_public(a)
+    # Doctor ki har salah measured weakness se banti hai = aapke data se.
+    # (packaging wali salah me title-number hissa aam salah hai, isliye
+    # use general_tip label milta hai.)
     recs = [{"area": w["area"], "evidence": w["evidence"],
+             "evidence_label": ("general_tip" if w["area"] == "packaging"
+                                else "from_your_data"),
+             "evidence_label_text": t(
+                 "general_tip" if w["area"] == "packaging"
+                 else "from_your_data", lang),
              "action": pick(lang, *ACTIONS[w["area"]])} for w in weaknesses]
     return {"title": t("doctor_title", lang), "rule_based": True,
             "llm_enabled": bool(os.environ.get("CREATORLENS_LLM_KEY")),

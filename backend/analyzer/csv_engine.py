@@ -270,5 +270,11 @@ def _recommendations(rows, metrics, mapping):
             "action": "Export 20+ video rows with Views, Impressions, CTR, Average view duration, Average percentage viewed, publish time.",
             "evidence": "Insufficient coverage is not evidence the channel is doing badly.",
             "effort": "low"})
+    for act in actions:
+        # CSV salah creator ke apne export se banti hai = aapke data se.
+        # Sirf "data kam hai" wali salah aam salah hai.
+        act["evidence_label"] = ("general_tip"
+                                 if act["area"] == "Data completeness"
+                                 else "from_your_data")
     order = {"high": 0, "medium": 1, "low": 2}
     return sorted(actions, key=lambda x: order.get(x["priority"], 9))[:6]

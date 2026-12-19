@@ -42,7 +42,7 @@ def score_transparency(a: dict) -> list[dict]:
          "evidence": {"last_upload_days": _r(a.get("last_upload_days")),
                       "videos_per_week": _r(a.get("videos_per_week"))}},
         {"component": "consistency", "score": s["consistency"], "weight": 0.20,
-         "formula": "from longest recent upload gap (<=2d:95, <=7d:80, <=14d:62, <=30d:42, <=90d:25, else 10) minus gap-variation penalty up to 15",
+         "formula": "smooth piecewise-linear on longest recent gap (0d:98, 2d:95, 7d:80, 14d:62, 30d:42, 90d:25, 180d:10; no cliffs) minus variation penalty min(cv*8,15); null if <3 gaps",
          "evidence": {"max_gap_days": _r(a.get("max_gap_days")),
                       "avg_gap_days": _r(a.get("avg_gap_days"))}},
         {"component": "packaging", "score": s["packaging"], "weight": 0.25,
@@ -57,10 +57,11 @@ def score_transparency(a: dict) -> list[dict]:
          "evidence": {"avg_views": _r(a.get("avg_views")),
                       "subscribers": a.get("subs"),
                       "views_per_sub": _r(a.get("views_per_sub")),
-                      "growth_pct_raw": _r(a.get("growth_pct"))}},
+                      "growth_median_views_day_pct": _r(a.get("growth_views_per_day_pct"))}},
         {"component": "overall", "score": s["overall"], "weight": 1.0,
-         "formula": "0.25*activity + 0.20*consistency + 0.25*packaging + 0.30*performance",
-         "evidence": {"grade": s["grade"]}},
+         "formula": "0.25*activity + 0.20*consistency + 0.25*packaging + 0.30*performance; missing components are null (not 50) and weights renormalize over available ones",
+         "evidence": {"grade": s["grade"],
+                      "missing_components": a.get("missing_components", [])}},
     ]
 
 
@@ -69,38 +70,29 @@ def _r(x, nd=2):
 
 
 def public_audit(channel: str, lang: str = "hi", limit: int = 30,
-                 thumbnails: int = 3) -> dict:
+                 thumbnails: int = 3, tz: str = "Asia/Kolkata") -> dict:
     url = core.normalize_channel_url(channel)
     data = core.fetch_channel(url, limit)
     if not data["videos"]:
-        raise ValueError(f"No public videos found for {channel!r}. "
-                         "Check the handle/URL.")
-    a = core.analyze(data)
-    now = datetime.now(timezone.utc).timestamp()
+        reasons = "; ".join(data.get("fetch_errors") or [])
+        raise ValueError(
+            f"No public videos found for {channel!r}. Check the handle/URL."
+            + (f" Fetch problem: {reasons}" if reasons else ""))
+    a = core.analyze(data, tz=tz)
     videos = data["videos"]
 
-    # Age-normalized growth: views/day, recent 10 vs previous 10.
-    dated = [v for v in videos if v.get("timestamp") and v.get("view_count") is not None]
-    recent_vpd = _views_per_day(dated[:10], now)
-    prev_vpd = _views_per_day(dated[10:20], now)
-    growth_vpd = None
-    if recent_vpd and prev_vpd and statistics.mean(prev_vpd):
-        growth_vpd = round((statistics.mean(recent_vpd) - statistics.mean(prev_vpd))
-                           / statistics.mean(prev_vpd) * 100, 1)
-    a["growth_views_per_day_pct"] = growth_vpd
+    # Growth: median views/day (age-normalized), recent 10 vs previous 10.
+    growth_vpd = a.get("growth_views_per_day_pct")
+    if growth_vpd is not None:
+        growth_vpd = round(growth_vpd, 1)
 
-    # Upload-day pattern: only claim with >=3 videos that day; weak evidence.
-    day_vpd: dict[int, list[float]] = {}
-    for v in dated:
-        age = max((now - v["timestamp"]) / 86400, 0.5)
-        day = datetime.fromtimestamp(v["timestamp"], tz=timezone.utc).weekday()
-        day_vpd.setdefault(day, []).append(v["view_count"] / age)
+    # Best upload day: core computes it in the chosen timezone (default
+    # IST), median views/day, only with >=4 videos that day.
     best_day = None
-    candidates = {d: statistics.mean(xs) for d, xs in day_vpd.items() if len(xs) >= 3}
-    if candidates:
-        d = max(candidates, key=candidates.get)
-        best_day = {"day": DAYS[d], "videos_that_day": len(day_vpd[d]),
-                    "avg_views_per_day": round(candidates[d], 1),
+    if a.get("best_day") is not None:
+        best_day = {"day": DAYS[a["best_day"]],
+                    "videos_that_day": a.get("best_day_videos"),
+                    "timezone": tz,
                     "evidence_strength": "weak",
                     "note": t("weak_evidence", lang)}
 
@@ -131,6 +123,13 @@ def public_audit(channel: str, lang: str = "hi", limit: int = 30,
         "bottom_video": brief(a.get("bottom_video")),
         "growth_views_per_day_pct": growth_vpd,
         "best_upload_day": best_day,
+        "best_upload_day_note": (None if best_day
+                                 else t("not_enough_data", lang)),
+        "timezone": tz,
+        "fetch_warnings": (data.get("fetch_errors") or [])
+        + ([f"{data['enrich_error_count']} video details could not be "
+            f"loaded ({data.get('enrich_error_sample')})"]
+           if data.get("enrich_error_count") else []),
         "score_transparency": score_transparency(a),
         "score_note": t("score_note", lang),
         "title_analysis": {k: titles[k] for k in
@@ -144,12 +143,12 @@ def public_audit(channel: str, lang: str = "hi", limit: int = 30,
 
 
 def competitor_audit(channels: list[str], lang: str = "hi",
-                     limit: int = 20) -> dict:
+                     limit: int = 20, tz: str = "Asia/Kolkata") -> dict:
     if not (2 <= len(channels) <= 3):
         raise ValueError("Give 2 or 3 channels to compare.")
     results = []
     for ch in channels:
-        r = public_audit(ch, lang=lang, limit=limit, thumbnails=0)
+        r = public_audit(ch, lang=lang, limit=limit, thumbnails=0, tz=tz)
         a = r["analysis"]
         results.append({
             "channel": r["channel_name"] or ch, "url": r["channel_url"],
@@ -162,7 +161,7 @@ def competitor_audit(channels: list[str], lang: str = "hi",
             "growth_views_per_day_pct": r["growth_views_per_day_pct"],
             "title_avg_score": r["title_analysis"]["avg_score"],
         })
-    winner = max(results, key=lambda x: x["overall_score"])
+    winner = max(results, key=lambda x: x["overall_score"] or -1)
     return {"kind": "competitor", "lang": lang, "channels": results,
             "highest_score": winner["channel"],
             "note": "Scores use the same published rules for every channel; "
