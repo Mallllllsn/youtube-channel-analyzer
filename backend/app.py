@@ -26,12 +26,14 @@ class PublicRequest(BaseModel):
     lang: str = "hi"
     videos: int = 30
     save: bool = False
+    tz: str = "Asia/Kolkata"
 
 
 class CompetitorRequest(BaseModel):
     channels: list[str]
     lang: str = "hi"
     videos: int = 20
+    tz: str = "Asia/Kolkata"
 
 
 @app.get("/health")
@@ -46,7 +48,7 @@ def api_public_audit(req: PublicRequest) -> dict:
         raise HTTPException(400, "channel is required")
     try:
         result = public_audit(req.channel, lang=req.lang,
-                              limit=max(5, min(req.videos, 50)))
+                              limit=max(5, min(req.videos, 50)), tz=req.tz)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
     if req.save:
@@ -78,9 +80,19 @@ async def api_csv_audit(file: UploadFile = File(...), lang: str = Form("hi"),
 def api_competitor(req: CompetitorRequest) -> dict:
     try:
         return competitor_audit(req.channels, lang=req.lang,
-                                limit=max(5, min(req.videos, 30)))
+                                limit=max(5, min(req.videos, 30)), tz=req.tz)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/sample-csv")
+def api_sample_csv() -> FileResponse:
+    """Download a ready-made sample Studio CSV to try the CSV audit."""
+    sample = ROOT / "examples" / "sample-studio-report.csv"
+    if not sample.exists():
+        raise HTTPException(404, "sample CSV not found")
+    return FileResponse(sample, media_type="text/csv",
+                        filename="sample-studio-report.csv")
 
 
 @app.get("/api/history")
