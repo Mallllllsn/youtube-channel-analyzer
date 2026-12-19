@@ -72,6 +72,13 @@ input[type=text]{font-size:18px;padding:16px}
 <section id="tab-public" class="card">
 <p class="hint" id="pubHint"></p>
 <input type="text" id="channel" placeholder="@PawanKosh" autocomplete="off">
+<label class="chk"><span id="tzLbl"></span>
+<select id="tzSel" style="background:#12151c;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:7px">
+<option value="Asia/Kolkata">India (IST)</option><option value="UTC">UTC</option>
+<option value="Asia/Karachi">Pakistan</option><option value="Asia/Dhaka">Bangladesh</option>
+<option value="Asia/Dubai">Dubai</option><option value="Europe/London">London</option>
+<option value="America/New_York">New York</option><option value="Australia/Sydney">Sydney</option>
+</select></label>
 <div class="chips"><button type="button" class="chip" id="exPawan"></button><button type="button" class="chip" id="exBeast"></button></div>
 <label class="chk"><input type="checkbox" id="savePublic"> <span id="saveLbl1"></span></label>
 <button class="go" id="goPublic"></button>
@@ -106,9 +113,9 @@ input[type=text]{font-size:18px;padding:16px}
 </div>
 <script>
 const L={
-hi:{tag:"किसी भी channel की झटपट जाँच + अपने Studio CSV की गहरी जाँच",pub:"झटपट जाँच",csv:"CSV गहरी जाँच",comp:"तुलना",hist:"पुरानी रिपोर्ट",go:"जाँच करो",save:"रिपोर्ट सहेजो (history)",wait:"जाँच चल रही है… थोड़ा समय लगेगा",score:"Score",subs:"Subscribers",avg:"औसत views",shorts:"Shorts औसत",longs:"लंबे औसत",growth:"वृद्धि (views/day)",doctor:"चैनल डॉक्टर",plan:"30 दिन का प्लान",pdf:"PDF रिपोर्ट उतारो",empty:"कोई सहेजी रिपोर्ट नहीं है",how:"बस channel का नाम डालो, रिपोर्ट तैयार मिलेगी — कोई coding नहीं",s1:"Channel का नाम डालो",s2:"जाँच करो दबाओ",s3:"Score और सुधार पढ़ो",pubHint:"अपने या किसी भी channel का नाम (@नाम) या link डालो। उदाहरण देखने के लिए नीचे वाला बटन दबाओ।",ex1:"उदाहरण: @PawanKosh",ex2:"उदाहरण: @MrBeast",csvHint:"अपनी YouTube Studio रिपोर्ट (CSV) डालो तो CTR और retention की गहरी जाँच होगी। फ़ाइल नहीं है? नमूना उतारकर वही डालकर देखो।",dl:"नमूना CSV उतारो",tryS:"नमूने से तुरंत जाँचो",compHint:"2 या 3 channel के नाम डालो, कौन आगे है साफ़ दिखेगा।",histHint:"यहाँ वही रिपोर्ट दिखेगी जो तुमने सहेजी थी।",needChan:"पहले channel का नाम डालो, जैसे @PawanKosh",needCsv:"पहले CSV फ़ाइल चुनो — या ऊपर नमूने से जाँचो",needComp:"कम से कम 2 channel के नाम डालो",fail:"जाँच नहीं हो पाई। नाम सही लिखा है? Internet चल रहा है? फिर कोशिश करो।",waitSub:"Channel का data पढ़ा जा रहा है, 15-30 सेकंड लग सकते हैं…",verdict:"एक नज़र में"},
-hinglish:{tag:"Kisi bhi channel ki jhatpat jaanch + apne Studio CSV ki gehri jaanch",pub:"Jhatpat Jaanch",csv:"CSV Gehri Jaanch",comp:"Tulna",hist:"Purani Report",go:"Jaanch karo",save:"Report sahejo (history)",wait:"Jaanch chal rahi hai… thoda samay lagega",score:"Score",subs:"Subscribers",avg:"Ausat views",shorts:"Shorts ausat",longs:"Lambe ausat",growth:"Vriddhi (views/day)",doctor:"Channel Doctor",plan:"30 din ka plan",pdf:"PDF report utaaro",empty:"Koi saheji report nahi hai",how:"Bas channel ka naam daalo, report taiyaar milegi — koi coding nahi",s1:"Channel ka naam daalo",s2:"Jaanch karo dabao",s3:"Score aur sudhaar padho",pubHint:"Apne ya kisi bhi channel ka naam (@naam) ya link daalo. Udaaharan dekhne ke liye neeche wala button dabao.",ex1:"Udaaharan: @PawanKosh",ex2:"Udaaharan: @MrBeast",csvHint:"Apni YouTube Studio report (CSV) daalo to CTR aur retention ki gehri jaanch hogi. File nahi hai? Namuna utaarkar wahi daalkar dekho.",dl:"Namuna CSV utaaro",tryS:"Namune se turant jaancho",compHint:"2 ya 3 channel ke naam daalo, kaun aage hai saaf dikhega.",histHint:"Yahan wahi report dikhegi jo tumne saheji thi.",needChan:"Pehle channel ka naam daalo, jaise @PawanKosh",needCsv:"Pehle CSV file chuno — ya upar namune se jaancho",needComp:"Kam se kam 2 channel ke naam daalo",fail:"Jaanch nahi ho paayi. Naam sahi likha hai? Internet chal raha hai? Phir koshish karo.",waitSub:"Channel ka data padha ja raha hai, 15-30 second lag sakte hain…",verdict:"Ek nazar me"},
-en:{tag:"Instant public audit of any channel + deep audit of your Studio CSV",pub:"Public Audit",csv:"CSV Deep Audit",comp:"Competitor",hist:"History",go:"Analyze",save:"Save report (history)",wait:"Analyzing… this takes a little time",score:"Score",subs:"Subscribers",avg:"Avg views",shorts:"Shorts avg",longs:"Long avg",growth:"Growth (views/day)",doctor:"Channel Doctor",plan:"30-day plan",pdf:"Download PDF report",empty:"No saved reports yet",how:"Just type a channel name and get the report — no coding needed",s1:"Type channel name",s2:"Tap Analyze",s3:"Read score & fixes",pubHint:"Type your own or any channel name (@handle) or link. Tap an example below to see how it works.",ex1:"Example: @PawanKosh",ex2:"Example: @MrBeast",csvHint:"Upload your YouTube Studio report (CSV) for a deep CTR and retention check. No file yet? Download the sample and try that.",dl:"Download sample CSV",tryS:"Try with sample now",compHint:"Type 2 or 3 channel names and see who is ahead.",histHint:"Reports you saved will show here.",needChan:"First type a channel name, like @PawanKosh",needCsv:"First choose a CSV file — or try the sample above",needComp:"Type at least 2 channel names",fail:"Could not analyze. Is the name spelled right? Is the internet working? Please try again.",waitSub:"Reading channel data, this can take 15-30 seconds…",verdict:"At a glance"}};
+hi:{tag:"किसी भी channel की झटपट जाँच + अपने Studio CSV की गहरी जाँच",pub:"झटपट जाँच",csv:"CSV गहरी जाँच",comp:"तुलना",hist:"पुरानी रिपोर्ट",go:"जाँच करो",save:"रिपोर्ट सहेजो (history)",wait:"जाँच चल रही है… थोड़ा समय लगेगा",score:"Score",subs:"Subscribers",avg:"औसत views",shorts:"Shorts औसत",longs:"लंबे औसत",growth:"वृद्धि (views/day)",doctor:"चैनल डॉक्टर",plan:"30 दिन का प्लान",pdf:"PDF रिपोर्ट उतारो",empty:"कोई सहेजी रिपोर्ट नहीं है",how:"बस channel का नाम डालो, रिपोर्ट तैयार मिलेगी — कोई coding नहीं",s1:"Channel का नाम डालो",s2:"जाँच करो दबाओ",s3:"Score और सुधार पढ़ो",pubHint:"अपने या किसी भी channel का नाम (@नाम) या link डालो। उदाहरण देखने के लिए नीचे वाला बटन दबाओ।",ex1:"उदाहरण: @PawanKosh",ex2:"उदाहरण: @MrBeast",csvHint:"अपनी YouTube Studio रिपोर्ट (CSV) डालो तो CTR और retention की गहरी जाँच होगी। फ़ाइल नहीं है? नमूना उतारकर वही डालकर देखो।",dl:"नमूना CSV उतारो",tryS:"नमूने से तुरंत जाँचो",compHint:"2 या 3 channel के नाम डालो, कौन आगे है साफ़ दिखेगा।",histHint:"यहाँ वही रिपोर्ट दिखेगी जो तुमने सहेजी थी।",needChan:"पहले channel का नाम डालो, जैसे @PawanKosh",needCsv:"पहले CSV फ़ाइल चुनो — या ऊपर नमूने से जाँचो",needComp:"कम से कम 2 channel के नाम डालो",fail:"जाँच नहीं हो पाई। नाम सही लिखा है? Internet चल रहा है? फिर कोशिश करो।",waitSub:"Channel का data पढ़ा जा रहा है, 15-30 सेकंड लग सकते हैं…",verdict:"एक नज़र में",tz:"समय क्षेत्र (best day के लिए)",fromData:"आपके data से",genTip:"आम सलाह"},
+hinglish:{tag:"Kisi bhi channel ki jhatpat jaanch + apne Studio CSV ki gehri jaanch",pub:"Jhatpat Jaanch",csv:"CSV Gehri Jaanch",comp:"Tulna",hist:"Purani Report",go:"Jaanch karo",save:"Report sahejo (history)",wait:"Jaanch chal rahi hai… thoda samay lagega",score:"Score",subs:"Subscribers",avg:"Ausat views",shorts:"Shorts ausat",longs:"Lambe ausat",growth:"Vriddhi (views/day)",doctor:"Channel Doctor",plan:"30 din ka plan",pdf:"PDF report utaaro",empty:"Koi saheji report nahi hai",how:"Bas channel ka naam daalo, report taiyaar milegi — koi coding nahi",s1:"Channel ka naam daalo",s2:"Jaanch karo dabao",s3:"Score aur sudhaar padho",pubHint:"Apne ya kisi bhi channel ka naam (@naam) ya link daalo. Udaaharan dekhne ke liye neeche wala button dabao.",ex1:"Udaaharan: @PawanKosh",ex2:"Udaaharan: @MrBeast",csvHint:"Apni YouTube Studio report (CSV) daalo to CTR aur retention ki gehri jaanch hogi. File nahi hai? Namuna utaarkar wahi daalkar dekho.",dl:"Namuna CSV utaaro",tryS:"Namune se turant jaancho",compHint:"2 ya 3 channel ke naam daalo, kaun aage hai saaf dikhega.",histHint:"Yahan wahi report dikhegi jo tumne saheji thi.",needChan:"Pehle channel ka naam daalo, jaise @PawanKosh",needCsv:"Pehle CSV file chuno — ya upar namune se jaancho",needComp:"Kam se kam 2 channel ke naam daalo",fail:"Jaanch nahi ho paayi. Naam sahi likha hai? Internet chal raha hai? Phir koshish karo.",waitSub:"Channel ka data padha ja raha hai, 15-30 second lag sakte hain…",verdict:"Ek nazar me",tz:"Samay kshetra (best day ke liye)",fromData:"Aapke data se",genTip:"Aam salah"},
+en:{tag:"Instant public audit of any channel + deep audit of your Studio CSV",pub:"Public Audit",csv:"CSV Deep Audit",comp:"Competitor",hist:"History",go:"Analyze",save:"Save report (history)",wait:"Analyzing… this takes a little time",score:"Score",subs:"Subscribers",avg:"Avg views",shorts:"Shorts avg",longs:"Long avg",growth:"Growth (views/day)",doctor:"Channel Doctor",plan:"30-day plan",pdf:"Download PDF report",empty:"No saved reports yet",how:"Just type a channel name and get the report — no coding needed",s1:"Type channel name",s2:"Tap Analyze",s3:"Read score & fixes",pubHint:"Type your own or any channel name (@handle) or link. Tap an example below to see how it works.",ex1:"Example: @PawanKosh",ex2:"Example: @MrBeast",csvHint:"Upload your YouTube Studio report (CSV) for a deep CTR and retention check. No file yet? Download the sample and try that.",dl:"Download sample CSV",tryS:"Try with sample now",compHint:"Type 2 or 3 channel names and see who is ahead.",histHint:"Reports you saved will show here.",needChan:"First type a channel name, like @PawanKosh",needCsv:"First choose a CSV file — or try the sample above",needComp:"Type at least 2 channel names",fail:"Could not analyze. Is the name spelled right? Is the internet working? Please try again.",waitSub:"Reading channel data, this can take 15-30 seconds…",verdict:"At a glance",tz:"Timezone (for best day)",fromData:"From your data",genTip:"General tip"}};
 let lang=localStorage.getItem("lang")||"hi";
 const $=id=>document.getElementById(id);
 function applyLang(){
@@ -122,6 +129,7 @@ function applyLang(){
   $("pubHint").textContent=t.pubHint;$("csvHint").textContent=t.csvHint;
   $("compHint").textContent=t.compHint;$("histHint").textContent=t.histHint;
   $("exPawan").textContent=t.ex1;$("exBeast").textContent=t.ex2;
+  $("tzLbl").textContent=t.tz;
   $("dlSample").textContent="⬇ "+t.dl;$("trySample").textContent="▶ "+t.tryS;
   localStorage.setItem("lang",lang);
 }
@@ -146,11 +154,11 @@ $("goPublic").onclick=async()=>{
   if(!$("channel").value.trim()){showErr(out,L[lang].needChan);$("channel").focus();return;}
   busy(out,$("goPublic"));
   try{
-    const d=await postJSON("/api/public-audit",{channel:$("channel").value.trim(),lang,save:$("savePublic").checked});
+    const d=await postJSON("/api/public-audit",{channel:$("channel").value.trim(),lang,save:$("savePublic").checked,tz:$("tzSel").value});
     const a=d.analysis,s=a.scores,t=L[lang];
     out.innerHTML=`
       <div class="summary"><div class="ev">${t.verdict}</div>
-      <div class="score">${s.overall}<small style="font-size:20px">/100</small></div>
+      <div class="score">${s.overall??"—"}<small style="font-size:20px">/100</small></div>
       <div class="grade">${esc(d.channel_name||d.channel_input)} · Grade ${s.grade}</div>
       <p class="ev">${esc(d.score_note)}</p></div>
       <div class="grid">
@@ -161,9 +169,10 @@ $("goPublic").onclick=async()=>{
         <div class="stat"><b>${esc(d.growth_views_per_day_pct)}%</b><span>${t.growth}</span></div>
         <div class="stat"><b>${esc(d.title_analysis.avg_score)}</b><span>Title score</span></div>
       </div>
-      ${d.best_upload_day?`<p class="ev">Best day: ${esc(d.best_upload_day.day)} (${esc(d.best_upload_day.note)})</p>`:""}
+      ${d.best_upload_day?`<p class="ev">Best day: ${esc(d.best_upload_day.day)} · ${esc(d.best_upload_day.videos_that_day)} videos · ${esc(d.best_upload_day.timezone)} (${esc(d.best_upload_day.note)})</p>`:`<p class="ev">Best day: ${esc(d.best_upload_day_note||"—")}</p>`}
+      ${(d.fetch_warnings||[]).map(w=>`<p class="ev">⚠ ${esc(w)}</p>`).join("")}
       <h3>${esc(d.doctor.title)}</h3>
-      <ul>${d.doctor.recommendations.map(r=>`<li>${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
+      <ul>${d.doctor.recommendations.map(r=>`<li><b>[${esc(r.evidence_label_text||"")}]</b> ${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
       <h3>${esc(d.doctor.plan_30_days.title)}</h3>
       <ul>${d.doctor.plan_30_days.weeks.map(w=>`<li><b>${w.week}:</b> ${esc(w.focus)}<br><span class="ev">${esc(w.measure)}</span></li>`).join("")}</ul>
       <h3>Score formula</h3>
@@ -197,7 +206,7 @@ function renderCsv(out,d){
         <div class="stat"><b>${esc(m.total_rows_excluded)}</b><span>Total rows excluded</span></div>
       </div>
       <h3>${L[lang].doctor}</h3>
-      <ul>${d.recommendations.map(r=>`<li><b>[${esc(r.priority)}] ${esc(r.area)}</b> — ${esc(r.finding)}<br>${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
+      <ul>${d.recommendations.map(r=>`<li><b>[${r.evidence_label==="general_tip"?L[lang].genTip:L[lang].fromData}] [${esc(r.priority)}] ${esc(r.area)}</b> — ${esc(r.finding)}<br>${esc(r.action)}<br><span class="ev">${esc(r.evidence)}</span></li>`).join("")}</ul>
       ${pdfLink(d.saved_id)}`;
 }
 $("goComp").onclick=async()=>{
@@ -206,9 +215,9 @@ $("goComp").onclick=async()=>{
   if(channels.length<2){showErr(out,L[lang].needComp);return;}
   busy(out,$("goComp"));
   try{
-    const d=await postJSON("/api/competitor",{channels,lang});
+    const d=await postJSON("/api/competitor",{channels,lang,tz:$("tzSel").value});
     out.innerHTML=`<div class="grid">${d.channels.map(c=>`
-      <div class="stat"><b>${c.overall_score}/100</b><span>${esc(c.channel)} · ${esc(c.subscribers)} subs · avg ${esc(c.avg_views)} views · ${esc(c.videos_per_week)}/week</span></div>`).join("")}</div>
+      <div class="stat"><b>${c.overall_score??"—"}/100</b><span>${esc(c.channel)} · ${esc(c.subscribers)} subs · avg ${esc(c.avg_views)} views · ${esc(c.videos_per_week)}/week</span></div>`).join("")}</div>
       <p class="ev">${esc(d.note)}</p>`;
   }catch(e){showErr(out,friendly(e));}
   done($("goComp"));
