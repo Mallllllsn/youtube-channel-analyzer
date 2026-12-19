@@ -1,137 +1,87 @@
-# YouTube Channel Analyzer 📊
+# YouTube Channel Analyzer 📊 — by Toro
 
-**Apne YouTube channel ki sehat jaancho — bina API key, bina login, sirf public data se.**
+**किसी भी channel की झटपट जाँच + अपने Studio CSV की गहरी जाँच — हिंदी, Hinglish या English में।**
 
-Give it any YouTube channel handle or URL. It fetches public data, scores the
-channel out of 100, and tells you — in simple Hindi or English — how the
-channel is doing and exactly what to improve. Every suggestion is tied to a
-measured number from your own channel, not generic advice.
+Two audits in one open-source tool:
 
-![Python](https://img.shields.io/badge/python-3.9%2B-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-![API key](https://img.shields.io/badge/API%20key-not%20needed-brightgreen)
+1. **Public Audit** — give any channel handle/URL. Public data (yt-dlp, no
+   API key) → score /100 with published formulas, Shorts vs long,
+   age-normalized growth (views/day), title & thumbnail checks, Channel
+   Doctor recommendations and a 30-day growth plan.
+2. **CSV Deep Audit** — upload your own YouTube Studio CSV export →
+   CTR, retention, watch time, impressions, weighted CTR, quartile
+   comparisons. English **and Hindi** Studio headers supported; the
+   Studio "Total" row is excluded so nothing double-counts.
 
-## What it checks
+Plus: **competitor comparison** (2–3 channels), **saved history**
+(SQLite, opt-in), **PDF report download**, and a **mobile-first web app**.
 
-- **Subscribers, views** — average, median, best and weakest video
-- **Upload habit** — videos per week, average gap, longest gap, last upload
-- **Shorts vs long videos** — count ratio and average views of each
-- **Growth signal** — latest 10 videos vs the previous 10
-- **Titles** — length, numbers, questions, Hindi/English mix, repeated words
-- **Best upload day** — from your own posting history
-- **Scores /100** — Activity, Consistency, Packaging, Performance, overall grade
-- **Data-driven suggestions** — e.g. *"Shorts average 100 views vs 52 for long
-  videos (1.9x). Make more Shorts…"*
+> यह score हमारे तय नियमों से बना है, YouTube का आधिकारिक formula नहीं।
+> हर score के पीछे formula और सबूत दिखता है (`docs/SCORING.md`)।
+> Channel Doctor नियम-आधारित (rule-based) है — झूठा "AI" दावा नहीं।
 
-Output: `report.md` + a phone-friendly `report.html` + a console summary.
-
-## Install
+## Quick start (web app)
 
 ```bash
-git clone https://github.com/Mallllllsn/youtube-channel-analyzer.git
+git clone https://github.com/Mallllllsn/youtube-channel-analyzer
 cd youtube-channel-analyzer
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+uvicorn backend.app:app --host 0.0.0.0 --port 8000
+# open http://localhost:8000  (phone par bhi chalega)
 ```
 
-Requires Python 3.9+. The only dependency is
-[yt-dlp](https://github.com/yt-dlp/yt-dlp), which reads public YouTube pages.
-No YouTube API key, no Google account, no login.
+Docker: `docker build -t analyzer . && docker run -p 8000:8000 analyzer`
 
-## Usage
+## CLI (original v1, still works)
 
 ```bash
-# Hindi report (default), last 30 videos
-python analyze.py @PawanKosh
-
-# English report, last 20 videos, save reports in a folder
-python analyze.py @MrBeast --videos 20 --lang en --out reports/
-
-# Full URL or channel ID also works
-python analyze.py https://www.youtube.com/@PawanKosh --lang hi
+python analyze.py @PawanKosh --videos 30 --lang hi
+# -> report.md + report.html + console summary
 ```
 
-| Option | Meaning | Default |
-|---|---|---|
-| `--videos N` | How many recent videos to analyze | `30` |
-| `--lang hi\|en` | Report language (Hindi mix / English) | `hi` |
-| `--out DIR` | Folder for `report.md` / `report.html` | current folder |
-| `--no-enrich` | Faster flat-only mode (no timestamps/likes) | off |
+## API
 
-## Example output
+| Endpoint | What |
+|---|---|
+| `GET /health` | status |
+| `POST /api/public-audit` `{channel, lang, videos, save}` | public audit JSON |
+| `POST /api/csv-audit` (multipart `file`, `lang`, `save`) | Studio CSV audit |
+| `POST /api/competitor` `{channels:[...], lang}` | compare 2–3 channels |
+| `GET /api/history` | saved audits (opt-in only) |
+| `GET /api/history/{id}/pdf` | PDF report download |
 
-Real run on a small new channel (15 subscribers) — full report in
-[`examples/sample-report.md`](examples/sample-report.md):
+`lang`: `hi` (हिंदी) · `hinglish` · `en`.
 
-```text
-=== पवन कोश ===
-Subscribers : 15
-Video jaache: 22  (Shorts 16 / Lambe 6)
-Average views: 87.5   Median: 70.5
-Score       : 75/100 (Grade B)
-  Activity 100 | Consistency 47 | Packaging 70 | Performance 76
+Try the CSV audit with `examples/sample-studio-report.csv`.
+How to export yours: YouTube Studio → Analytics → Advanced Mode →
+Export current view (content/video report with Views, Impressions,
+CTR, Average view duration, Average percentage viewed, publish time).
 
-Pehle 3 sudhaar:
-  1. Average views (87.5) subscribers (15) se zyada hain — ye achha signal
-     hai, video naye logo tak ja raha hai. Jo topic sabse zyada chala,
-     usi par series banao.
-  2. Taaza 10 video ke average views (96.1) pehle ke 10 (73.6) se 31%
-     badhe hain — sahi disha hai, yahi format aur topic jaari rakho.
-  3. 22 title me sirf 0 me number hai. Number wale title (jaise
-     '5 galtiyan', '7 din me') zyada click hote hain.
-```
-
-## Hindi me samjho 🇮🇳
-
-Ye tool kisi bhi YouTube channel ka **public data** padh kar batata hai ki
-channel kaisa kar raha hai aur kya sudharna hai:
-
-- Channel ko **100 me se score** milta hai (Activity, Consistency,
-  Packaging, Performance).
-- Har salah ke peeche **asli number** hota hai — jaise Shorts ke views lambe
-  video se kitne guna zyada hain, upload me sabse lamba gap kitna raha,
-  title me number hai ya nahi.
-- Report Hindi (default) ya English me milti hai, phone par khulne wali
-  HTML file ke saath.
-- **API key nahi chahiye, login nahi chahiye.** Bas channel ka naam do:
+## Tests
 
 ```bash
-python analyze.py @ApnaChannelNaam
+pip install -r requirements-dev.txt   # or: pip install pytest httpx
+pytest -q
 ```
 
-## How it works
+## YouTube policy note
 
-1. `yt-dlp` fetches the channel's `/videos` and `/shorts` tabs (flat, fast).
-2. Recent videos are enriched in parallel for timestamps, likes and the
-   subscriber count. Missing fields are handled gracefully — the tool never
-   crashes on partial data.
-3. Pure-Python statistics compute the scores and suggestions.
-4. Reports are written as Markdown and styled HTML.
+- Public audit reads public pages via yt-dlp — for personal/open-source
+  use. If you run this as a public service, use the official YouTube
+  Data API path instead and complete YouTube's developer policy /
+  compliance review before offering derived scores from API data.
+- CSV audit only processes the file the creator uploads; nothing is
+  saved unless `save=true`, and saved history stays in your own SQLite.
+- This project is not affiliated with YouTube or Google and promises
+  no views, subscribers or revenue. Weak evidence is labelled weak.
 
-**Limits, honestly:** this uses public data only. Private analytics — CTR,
-watch time, audience retention, traffic sources — are not available without
-the channel owner's login, so they are not in the report. View counts of very
-new videos are still growing, so the growth signal includes that caveat.
+## Roadmap / contribute
 
-## Contribute 🙌
-
-**Issues and pull requests are welcome — aao, ise aur achha banao!**
-
-This project is meant to grow with the community. Ideas already on the roadmap:
-
-- [ ] Thumbnail analysis (text amount, faces, contrast)
-- [ ] Compare two channels side by side
-- [ ] Track a channel over time (save history, show trend graph)
-- [ ] More report languages (Tamil, Telugu, Bengali, Marathi…)
-- [ ] CSV/JSON export of the raw numbers
-- [ ] Web version — paste a handle in the browser, get the report
-- [ ] Better scoring tuned with real channel data
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to start, including a list of
-good first issues. Found a bug or have an idea? Open an issue — even a
-one-line suggestion helps.
+See `IMPLEMENTATION_PLAN.md`. Contributors welcome — good first issues:
+official API adapter, column-mapping UI, traffic-source analysis,
+charts, more languages. See `CONTRIBUTING.md`.
 
 ## License
 
-MIT — free to use, copy and improve. See [LICENSE](LICENSE).
-
-Made by **Toro** 🐂
+MIT — see `LICENSE`. By **Toro**.

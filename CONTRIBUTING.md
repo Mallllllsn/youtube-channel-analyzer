@@ -60,3 +60,11 @@ discuss the approach.
 - [ ] No new dependency without discussion in an issue first
 
 Dhanyavaad! 🐂 — Toro
+
+## v2 areas (good first issues)
+- Official YouTube Data API adapter (policy-compliant path)
+- CSV column-mapping UI for unusual Studio exports
+- Traffic-source and subscriber-conversion analysis
+- Charts in the web app, more report languages
+- Every recommendation must carry measured evidence; weak evidence
+  must be labelled weak. No fake AI claims.
